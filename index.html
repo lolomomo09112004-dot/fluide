@@ -15,8 +15,12 @@
 </head>
 <body>
 <canvas id="c"></canvas>
+<canvas id="fx"></canvas>
 <div id="hint">Active l'inclinaison dans les réglages</div>
 <div id="err">Ton navigateur ne supporte pas WebGL 2.</div>
+
+<div id="counter" aria-live="polite"><span class="spark">✦</span> <span id="count">0</span>/<span id="total">8</span></div>
+<div id="toast" role="status"></div>
 
 <button id="menuBtn" type="button" aria-label="Réglages" aria-expanded="false" aria-controls="panel">
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
@@ -35,9 +39,11 @@
       <button type="button" data-q="high">Haut</button>
     </div>
   </div>
+  <button id="reset" type="button">Recommencer la chasse</button>
   <p id="note" hidden></p>
 </div>
 
 <script src="app.js"></script>
+<script src="fun.js"></script>
 </body>
 </html>

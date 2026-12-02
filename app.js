@@ -178,6 +178,9 @@
     return new Float32Array([cy, 0, -sy, 0, 1, 0, sy, 0, cy]);  // sinon : lente rotation automatique
   }
 
+  // Ce que la couche d'objets (fun.js) a besoin de connaître du ciel.
+  const sky = window.FluideSky = { canvas, viewMatrix, focal: () => STAR_FOCAL * Math.max(canvas.width, canvas.height) / canvas.height, onFrame: [] };
+
   /* ===================== Dessin ===================== */
 
   function render(time) {
@@ -209,7 +212,10 @@
   function openPanel() { panel.hidden = false; menuBtn.setAttribute('aria-expanded', 'true'); wakeButton(); }
   function closePanel() { panel.hidden = true; menuBtn.setAttribute('aria-expanded', 'false'); wakeButton(); }
   menuBtn.addEventListener('click', () => (panel.hidden ? openPanel() : closePanel()));
-  canvas.addEventListener('pointerdown', () => { closePanel(); wakeButton(); });
+  document.addEventListener('pointerdown', e => {
+    if (!panel.contains(e.target) && !menuBtn.contains(e.target)) closePanel();
+    wakeButton();
+  });
 
   const showNote = text => { note.textContent = text; note.hidden = !text; };
 
@@ -232,7 +238,7 @@
   syncQuality();
 
   ['gesturestart', 'gesturechange', 'contextmenu'].forEach(ev => document.addEventListener(ev, e => e.preventDefault()));
-  document.addEventListener('touchmove', e => { if (e.target === canvas) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchmove', e => { if (e.target === canvas || e.target.id === 'fx') e.preventDefault(); }, { passive: false });
 
   /* ===================== Démarrage ===================== */
 
@@ -249,6 +255,7 @@
     last = now; clock += dt; drift += dt * 0.012;
     updateTilt(dt);
     render(clock);
+    sky.onFrame.forEach(fn => fn(dt, clock));
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

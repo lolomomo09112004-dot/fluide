@@ -1,6 +1,6 @@
 // Réseau d'abord : tu vois toujours la dernière version, le cache sert seulement hors connexion.
-const CACHE = 'fluide-v5';
-const FILES = ['./', './index.html', './style.css', './app.js', './manifest.json', './icon.png', './apple-touch-icon.png'];
+const CACHE = 'fluide-v6';
+const FILES = ['./', './index.html', './style.css', './app.js', './fun.js', './manifest.json', './icon.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
