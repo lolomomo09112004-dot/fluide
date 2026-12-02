@@ -428,7 +428,7 @@
     const dp = Math.min(window.devicePixelRatio || 1, 2), w = art.clientWidth, h = art.clientHeight;
     if (art.width !== Math.round(w * dp) || art.height !== Math.round(h * dp)) { art.width = Math.round(w * dp); art.height = Math.round(h * dp); }
     const c = hc; c.setTransform(dp, 0, 0, dp, 0, 0); c.clearRect(0, 0, w, h);
-    const u = Math.min(h * 0.5, w * 0.5), cx = w / 2, cy = h * 0.52, dt = Math.min(0.05, Math.max(0, t - hs.last)); hs.last = t;
+    const land = w > h * 1.25, u = Math.min(h * 0.5, w * 0.5), cx = land ? w * 0.27 : w / 2, cy = h * 0.52, dt = Math.min(0.05, Math.max(0, t - hs.last)); hs.last = t;
     if (t > hs.nS) { hs.nS = t + 0.45; hs.smoke.push({ x: rand(0, w), y: h * rand(0.75, 1.05), vx: rand(-9, 9), vy: rand(-16, -7), age: 0, life: rand(7, 11), r: rand(0.25, 0.5) * u, c: Math.random() < 0.5 ? '255,120,200' : '90,240,170' }); }
     if (t > hs.nD) { hs.nD = t + 0.06; hs.dust.push({ x: rand(0, w), y: h + 6, vy: rand(-70, -22), sd: rand(0, 6), age: 0, life: rand(5, 9), s: rand(1, 3), c: ['255,150,210', '130,255,190', '255,225,110', '190,160,255'][Math.floor(Math.random() * 4)] }); }
     hs.smoke = hs.smoke.filter(p => p.age < p.life); hs.smoke.forEach(p => { p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt; const k = p.age / p.life, a = 0.16 * Math.sin(Math.PI * k);
@@ -455,9 +455,9 @@
     hs.dust.forEach(p => { p.age += dt; p.y += p.vy * dt; const x = p.x + Math.sin(p.age * 0.9 + p.sd) * 16, k = p.age / p.life; c.fillStyle = `rgba(${p.c},${0.85 * Math.sin(Math.PI * k)})`; c.beginPath(); c.arc(x, p.y, p.s, 0, TAU); c.fill(); });
     c.globalCompositeOperation = 'source-over';
     // titre 3D bonbon
-    const fs = Math.min(w * 0.27, h * 0.2), ty = Math.max(fs * 1.05, h * 0.2), bob = Math.sin(t * 1.4) * fs * 0.03;
+    const fs = land ? Math.min(w * 0.17, h * 0.32) : Math.min(w * 0.27, h * 0.2), ty = land ? h * 0.36 : Math.max(fs * 1.05, h * 0.2), bob = Math.sin(t * 1.4) * fs * 0.03;
     c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round';
-    c.save(); c.translate(cx, ty + bob); c.rotate(-0.035);
+    c.save(); c.translate(land ? w * 0.73 : cx, ty + bob); c.rotate(-0.035);
     c.font = `900 ${fs}px ${UI}`; const tw = c.measureText('420').width;
     for (let i = 12; i >= 1; i--) { c.fillStyle = i > 6 ? '#1c0a4a' : '#3b1a8a'; c.fillText('420', 0, i * fs * 0.012); }
     c.lineWidth = fs * 0.14; c.strokeStyle = '#2a0f5e'; c.strokeText('420', 0, 0);

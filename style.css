@@ -195,3 +195,4 @@ body { font-family: var(--round); }
 .wbtns button:disabled { opacity: .45; }
 @media (max-height: 460px) { #armHeroBox { display: none; } }
 #wavePill:empty { display: none; }
+@media (orientation: landscape) and (max-height: 520px) { #homeUi { left: 50%; top: 56%; bottom: auto; padding: 0 3%; } #play { min-width: 200px; padding: 12px 36px; font-size: 21px; } }
