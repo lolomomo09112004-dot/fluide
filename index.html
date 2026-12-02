@@ -15,7 +15,7 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hint">Glisse ton doigt</div>
+<div id="hint">Active l'inclinaison dans les réglages</div>
 <div id="err">Ton navigateur ne supporte pas WebGL 2.</div>
 
 <button id="menuBtn" type="button" aria-label="Réglages" aria-expanded="false" aria-controls="panel">
@@ -27,8 +27,6 @@
 </button>
 
 <div id="panel" hidden>
-  <div class="row"><span>Étoiles</span><button class="switch" role="switch" aria-checked="true" data-key="stars" aria-label="Étoiles"></button></div>
-  <div class="row"><span>Lueur</span><button class="switch" role="switch" aria-checked="true" data-key="glow" aria-label="Lueur"></button></div>
   <div class="row"><span>Inclinaison</span><button class="switch" role="switch" aria-checked="false" data-key="tilt" aria-label="Inclinaison"></button></div>
   <div class="row"><span>Qualité</span>
     <div class="seg" role="group" aria-label="Qualité">
@@ -37,7 +35,6 @@
       <button type="button" data-q="high">Haut</button>
     </div>
   </div>
-  <button id="clear" type="button">Effacer</button>
   <p id="note" hidden></p>
 </div>
 
