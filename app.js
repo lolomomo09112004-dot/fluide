@@ -47,6 +47,8 @@
     vec3 cool = vec3(0.62, 0.76, 1.0), warm = vec3(1.0, 0.8, 0.58);
     float t = aProps.w;
     vec3 col = t < 0.5 ? mix(cool, vec3(1.0), t * 2.0) : mix(vec3(1.0), warm, (t - 0.5) * 2.0);
+    float sp = fract(aProps.z * 5.31);
+    if (sp < 0.12) col = mix(col, vec3(1.0, 0.55, 0.82), 0.6); else if (sp < 0.24) col = mix(col, vec3(0.5, 1.0, 0.85), 0.6);
     vColor = col * bright;
   }`;
   const FRAG = `#version 300 es
@@ -68,6 +70,43 @@
   gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG));
   gl.linkProgram(prog);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  // Fond : nébuleuses rose / violet / turquoise, bande de Voie lactée, aurore et respiration lumineuse (une passe plein écran).
+  const NEB_V = `#version 300 es
+  void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
+  const NEB_F = `#version 300 es
+  precision highp float;
+  uniform mat3 uRot; uniform float uAspect, uFocal, uTime; uniform vec2 uRes; uniform int uOct;
+  out vec4 o;
+  vec3 hash3(vec3 p) { p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6))); return -1.0 + 2.0 * fract(sin(p) * 43758.5453123); }
+  float gn(vec3 p) {
+    vec3 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(dot(hash3(i), f), dot(hash3(i + vec3(1,0,0)), f - vec3(1,0,0)), u.x), mix(dot(hash3(i + vec3(0,1,0)), f - vec3(0,1,0)), dot(hash3(i + vec3(1,1,0)), f - vec3(1,1,0)), u.x), u.y),
+               mix(mix(dot(hash3(i + vec3(0,0,1)), f - vec3(0,0,1)), dot(hash3(i + vec3(1,0,1)), f - vec3(1,0,1)), u.x), mix(dot(hash3(i + vec3(0,1,1)), f - vec3(0,1,1)), dot(hash3(i + vec3(1,1,1)), f - vec3(1,1,1)), u.x), u.y), u.z);
+  }
+  float fbm(vec3 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { if (i >= uOct) break; s += a * gn(p); p = p * 2.03 + vec3(1.7, 9.2, 3.1); a *= 0.5; } return s; }
+  void main() {
+    vec2 ndc = gl_FragCoord.xy / uRes * 2.0 - 1.0;
+    vec3 d = normalize(vec3(ndc.x * uAspect / uFocal, ndc.y / uFocal, 1.0)) * uRot;
+    float tt = uTime * 0.015;
+    float n1 = fbm(d * 1.5 + vec3(0.0, 0.0, tt)), n2 = fbm(d * 3.0 + vec3(5.2, 1.3, -tt * 1.4) + n1 * 1.3);
+    float bd = dot(d, vec3(0.287, 0.861, 0.287)), band = exp(-bd * bd / 0.09);
+    float dens = smoothstep(-0.12, 0.5, n1 + 0.4 * band);
+    vec3 pink = vec3(0.98, 0.26, 0.62), vio = vec3(0.42, 0.3, 0.98), teal = vec3(0.1, 0.88, 0.74);
+    vec3 col = mix(vio, pink, smoothstep(-0.2, 0.4, n2));
+    col = mix(col, teal, smoothstep(0.05, 0.6, n1 * 0.9 + 0.35 * sin(d.x * 2.0 + uTime * 0.04)));
+    float breathe = 0.82 + 0.18 * sin(uTime * 0.22 + n2 * 6.0);
+    vec3 neb = col * dens * (0.3 + 0.2 * band) * (0.6 + 0.9 * n2 + 0.3) * breathe;
+    float lat = d.y - 0.26 - 0.12 * n1, cur = 0.5 + 0.5 * sin(d.x * 5.0 + n2 * 5.0 + uTime * 0.22);
+    float au = exp(-lat * lat / 0.007) * cur * smoothstep(-0.4, 0.5, n1);
+    neb += mix(vec3(0.2, 1.0, 0.55), vec3(1.0, 0.3, 0.72), 0.5 + 0.5 * sin(d.z * 3.0 + uTime * 0.1)) * au * 0.4;
+    neb += vec3(0.28, 0.1, 0.42) * smoothstep(0.1, -0.9, d.y) * 0.14;
+    o = vec4(neb, 1.0);
+  }`;
+  const nebProg = gl.createProgram();
+  gl.attachShader(nebProg, compile(gl.VERTEX_SHADER, NEB_V)); gl.attachShader(nebProg, compile(gl.FRAGMENT_SHADER, NEB_F)); gl.linkProgram(nebProg);
+  if (!gl.getProgramParameter(nebProg, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(nebProg));
+  const NU = {}; ['uRot', 'uAspect', 'uFocal', 'uTime', 'uRes', 'uOct'].forEach(n => { NU[n] = gl.getUniformLocation(nebProg, n); });
+  const emptyVao = gl.createVertexArray();
   const U = {};
   ['uRot', 'uAspect', 'uTime', 'uDpr', 'uFocal'].forEach(n => { U[n] = gl.getUniformLocation(prog, n); });
 
@@ -184,6 +223,11 @@
   function render(time) {
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.disable(gl.BLEND); gl.useProgram(nebProg);
+    gl.uniformMatrix3fv(NU.uRot, false, viewMatrix()); gl.uniform1f(NU.uAspect, canvas.width / canvas.height); gl.uniform1f(NU.uTime, time);
+    gl.uniform1f(NU.uFocal, STAR_FOCAL * Math.max(canvas.width, canvas.height) / canvas.height); gl.uniform2f(NU.uRes, canvas.width, canvas.height);
+    gl.uniform1i(NU.uOct, settings.quality === 'low' ? 3 : settings.quality === 'medium' ? 4 : 5);
+    gl.bindVertexArray(emptyVao); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     gl.useProgram(prog);
     gl.uniformMatrix3fv(U.uRot, false, viewMatrix());
