@@ -342,7 +342,7 @@
     sky.lockDrift(true); sky.closePanel();
     Object.assign(G, { mode: 'ready', score: 0, lives: MAX_LIVES, kills: 0, ox: [], shots: [], parts: [], rings: [], texts: [], flashes: [], smoke: [], arcs: [], cdMax: 0, wave: 1, waveLeft: 0, phase: 'spawn', clearT: 0, banner: null, slow: 0, dbl: 0, rapid: 0, tintT: 0, tintC: '255,255,255',
       recoil: 0, hit: 0, red: 0, shake: 0, cd: 0, holding: false, needCenter: true, waited: 0, readyT: 0, spawnT: 0 });
-    el.over.hidden = true; el.hud.hidden = false; el.fire.classList.add('on'); renderLives(); renderScore(false);
+    el.over.hidden = true; el.hud.hidden = false; el.fire.classList.add('on'); renderLives(); renderScore(false); if (window.Jokes) Jokes.reset();
     swGame.setAttribute('aria-checked', 'true');
   }
   function stop() {
@@ -607,6 +607,7 @@
         if (!nx) break; hit.add(nx); bolt(cur.x, cur.y, nx.sx, nx.sy); cur = { x: nx.sx, y: nx.sy }; dealDamage(nx, shot.dmg);
       }
     }
+    if (window.Jokes && G.mode === 'play') Jokes.shot(!!res);
     if (res === 'kill') { G.hit = 1; G.shake = 0.9; sfxBoom(); sfxPouf(); }
     else if (res === 'hurt') { G.hit = 1; G.shake = 0.6; sfxBoom(0.6); }
     else if (res === 'splash') { G.shake = 0.5; sfxBoom(0.7); }
@@ -791,7 +792,7 @@
       const bn = G.banner; bn.t += dt; const k = bn.t / bn.dur;
       if (k >= 1) G.banner = null; else {
         const al = k < 0.15 ? k / 0.15 : k > 0.8 ? (1 - k) / 0.2 : 1, pop = 1 + 0.22 * Math.max(0, 1 - k / 0.22), fs = Math.min(W, H) * 0.12;
-        ctx.save(); ctx.globalAlpha = al; ctx.translate(cx, H * 0.28); ctx.scale(pop, pop); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        ctx.save(); ctx.globalAlpha = al; ctx.translate(cx, H * 0.37); ctx.scale(pop, pop); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
         ctx.font = `900 ${fs}px ${UI}`; const text = bn.text.toUpperCase(), tw = ctx.measureText(text).width, f = tw > W * 0.9 ? W * 0.9 / tw : 1; ctx.scale(f, f);
         for (let i = 7; i >= 1; i--) { ctx.fillStyle = '#2a0f5e'; ctx.fillText(text, 0, i * fs * 0.012 + fs * 0.01); }
         ctx.lineWidth = fs * 0.16; ctx.strokeStyle = '#2a0f5e'; ctx.strokeText(text, 0, 0);

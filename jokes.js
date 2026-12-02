@@ -36,16 +36,6 @@
     'Les grandes idées arrivent toujours quand on n’a pas de stylo.',
     'Prends ton temps. La graine aussi.'
   ];
-  const WAVE = [
-    'Beau tir ! La récolte est bonne.', 'Respire un coup, puis on repart.', 'Ça pousse vite par ici, hein ?',
-    'Chaque feuille touchée, une pensée zen de plus.', 'Le calme avant la prochaine vague… profites-en.',
-    'Tu gères ça comme un vrai jardinier.', 'Reste cool, vise bien, souris.', 'Vague après vague, tu deviens une légende du jardin.',
-    'Un petit nuage de félicitations pour toi !'
-  ];
-  const HURT = [
-    'Aïe ! Une feuille a filé à travers.', 'Oups… on respire et on se reprend.', 'Pas grave, ça repousse.',
-    'Ça pique un peu, non ?', 'Ne lâche rien, la prochaine sera pour toi.', 'Tranquille. Enfin, un peu moins tranquille là.'
-  ];
   const BONUS = {
     heart: ['Un petit cœur pour la route.', 'Câlin de la nature : vies au maximum !'],
     slow: ['Chill activé : tout passe au ralenti.', 'Même le temps fait une pause.', 'Doucement, doucement… tout est fluide.'],
@@ -53,13 +43,8 @@
     rapid: ['Rafale ! Ça part dans tous les sens.', 'Les joints sont en pleine forme !'],
     bomb: ['BOUM ! Grand ménage de printemps.', 'Nuage géant : plus personne en vue.']
   };
-  const STREAK = ['Enchaînement de maître zen !', 'Tu es en feu… enfin, en nuage.', 'Aucune feuille ne te résiste.'];
-  const OVER = [
-    'Pas de souci, on se refait une session.', 'La graine est plantée, la prochaine sera la bonne.', 'Perdre un peu, c’est pousser un peu plus.',
-    'Même les meilleurs jardiniers ont de mauvaises récoltes.', 'Respire. Bois de l’eau. Rejoue.', 'Quelques graines pour l’arsenal et ça repart.'
-  ];
-  const TAGS = { home: ['Blague du jour', 'Citation zen', 'Sagesse de jardinier', 'Flash info 420'], wave: ['Zen attitude'], hurt: ['Aïe !'], bonus: ['Bonus !'], streak: ['Quel talent !'], over: ['Le mot de la fin'], record: ['Record !'], special: ['Il est 4:20 !'] };
-  const SFXW = { home: ['POUF !', 'CHILL', 'ZEN', 'HAHA'], wave: ['YEAH !', 'ZEN'], hurt: ['AÏE !', 'OUPS'], bonus: ['YEAH !', 'WOW'], bomb: ['BOUM !'], streak: ['WOW'], over: ['OUPS'], record: ['BRAVO'], special: ['4:20'] };
+  const TAGS = { home: ['Blague du jour', 'Citation zen', 'Sagesse de jardinier', 'Flash info 420'], bonus: ['Bonus !'], special: ['Il est 4:20 !'] };
+  const SFXW = { home: ['POUF !', 'CHILL', 'ZEN', 'HAHA'], bonus: ['YEAH !', 'WOW'], special: ['4:20'] };
 
   /* ---------- réglage ---------- */
   let on = true; try { on = localStorage.getItem('fluide-jokes') !== '0'; } catch (e) { /* ignore */ }
@@ -145,14 +130,59 @@
   }, 400);
   document.addEventListener('visibilitychange', () => { if (document.hidden) hide(); });
 
-  /* ---------- événements du jeu ---------- */
-  const gameGap = 5.5;
+  /* ---------- le commentateur sarcastique (IA) ---------- */
+  // Phrases de secours, utilisées hors connexion, sans clé, ou si l'IA est trop lente.
+  const ROAST = {
+    miss: ['Tu as raté. Encore. C’est devenu ta spécialité.', 'Tu visais quoi ? Le plafond ?', 'Le viseur marche très bien, c’est la main qui a pris sa journée.', 'Tu tires dans le vide avec une conviction touchante.', 'Le ciel te remercie : il n’a rien senti.', 'Même une feuille immobile te résiste. Bravo.'],
+    hurt: ['Une feuille t’a eu. Une FEUILLE.', 'Bravo, tu viens de te faire battre par un légume.', 'Elle est passée comme chez elle. Belle hospitalité.', 'Tes vies partent plus vite que ma patience.', 'Continue comme ça, elles vont finir par te demander ton numéro.'],
+    streak: ['Tiens, tu touches quelque chose ! Note la date.', 'Série en cours. Profites-en, ça ne durera pas.', 'Hé, mais tu sais viser, en fait. Suspect.', 'Trois coups au but, la chance du débutant est de retour.'],
+    wave: ['Nouvelle vague : les feuilles ont hâte de te voir échouer.', 'Vague suivante. Essaie d’être utile cette fois.', 'Allez, on repart. Je garde le popcorn.', 'Elles reviennent. Toi aussi, visiblement. Courage.'],
+    over: ['Fin de partie. Les feuilles te remercient pour ta générosité.', 'C’est fini. Ne t’inquiète pas, personne n’a regardé. Sauf moi.', 'Score honorable… pour un échauffement.', 'Même mon pot de terre aurait tenu plus longtemps.'],
+    record: ['Un record ?! Qui t’a aidé ?', 'Nouveau record. Je suis presque vexé, honnêtement.']
+  };
+  const SFX = { miss: ['RATÉ !', 'OUPS', 'LOL'], hurt: ['AÏE !', 'OUCH'], streak: ['TIENS ?', 'WOW'], wave: ['HOP !', 'ALLEZ'], over: ['GAME OVER', 'OUPS'], record: ['BRAVO ?'] };
+  const S = { hits: 0, miss: 0, missRun: 0, hitRun: 0, kills: 0 };
+  let lastCall = -99, inflight = false, aiDay = 0;
+  try { const d = JSON.parse(localStorage.getItem('fluide-ai') || '{}'); aiDay = d.day === new Date().toDateString() ? d.n : 0; } catch (e) { /* ignore */ }
+  const AI_MAX = 80, AI_COOLDOWN = 7;
+  function aiCount() { aiDay++; try { localStorage.setItem('fluide-ai', JSON.stringify({ day: new Date().toDateString(), n: aiDay })); } catch (e) { /* ignore */ } }
+
+  async function roast(event, o = {}) {
+    if (!on || G.state.mode === 'off') return;
+    const t = now(), urgent = event === 'over' || event === 'record', hurtE = event === 'hurt';
+    if (!urgent && (t - lastCall < AI_COOLDOWN && !(hurtE && t - lastCall > 2.5))) return;
+    if (inflight && !urgent) return;
+    lastCall = t;
+    const st = G.state, tot = S.hits + S.miss, ctx = { event, wave: st.wave, score: st.score, lives: st.lives, acc: tot ? Math.round(S.hits / tot * 100) : 0, missRun: S.missRun, hitRun: S.hitRun };
+    const fallback = () => pick(ROAST[event] || ROAST.miss, 'r' + event);
+    let text = null;
+    if (aiDay < AI_MAX && navigator.onLine !== false) {
+      inflight = true;
+      try {
+        const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 3500);
+        const r = await fetch('/api/roast', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(ctx), signal: ctl.signal });
+        clearTimeout(to);
+        if (r.ok) { const j = await r.json(); if (j && typeof j.text === 'string' && j.text.length > 3) { text = j.text; aiCount(); } }
+      } catch (e) { /* réseau ou délai : phrase de secours */ }
+      inflight = false;
+    }
+    if (!text) text = fallback();
+    // la réplique doit encore avoir du sens : la partie doit être dans le même état
+    if (G.state.mode === 'off' || (event !== 'over' && event !== 'record' && G.state.mode === 'over')) return;
+    show(urgent ? (event === 'record' ? 'record' : 'over') : hurtE ? 'hurt' : 'roast', text, o.where || 'game', { prio: urgent ? 4 : hurtE ? 2 : 1, dur: urgent ? 8 : 4.2, tag: urgent ? (event === 'record' ? 'Record ?!' : 'Le mot de la fin') : 'Le commentateur', sfx: pick(SFX[event] || SFX.miss, 'sx' + event) });
+  }
+
   window.Jokes = {
-    wave(n) { if (n > 1 && now() - lastAt > 1.5) show('wave', pick(WAVE, 'wave'), 'game'); },
-    hurt() { if (now() - shownAt > 2.5 || !card.classList.contains('in')) show('hurt', pick(HURT, 'hurt'), 'game', { prio: 2, dur: 3.4 }); },
-    bonus(k) { if (now() - lastAt > 1.2) show('bonus', pick(BONUS[k] || BONUS.heart, 'b' + k), 'game', { prio: 1, dur: 3.6, sfx: k === 'bomb' ? 'BOUM !' : pick(SFXW.bonus, 'sfxb') }); },
-    streak() { if (now() - lastAt > gameGap) show('streak', pick(STREAK, 'streak'), 'game', { dur: 3.4 }); },
-    over(isRecord, seedsHint) { setTimeout(() => { if (G.state.mode !== 'over') return; hide(); setTimeout(() => show(isRecord ? 'record' : 'over', isRecord ? 'Nouveau record ! Les étoiles applaudissent.' : pick(OVER, 'over'), 'over', { prio: 4, dur: 8 }), 450); }, 700); },
+    reset() { S.hits = S.miss = S.missRun = S.hitRun = S.kills = 0; lastCall = now() + 3; hide(); },
+    shot(hit) {
+      if (hit) { S.hits++; S.hitRun++; S.missRun = 0; if (S.hitRun >= 5 && S.hitRun % 5 === 0) roast('streak'); }
+      else { S.miss++; S.missRun++; S.hitRun = 0; if (S.missRun === 2 || (S.missRun > 2 && S.missRun % 3 === 0)) roast('miss'); }
+    },
+    wave(n) { if (n > 1) roast('wave'); },
+    hurt() { roast('hurt'); },
+    bonus(k) { if (now() - lastAt > 1.2) show('bonus', pick(BONUS[k] || BONUS.heart, 'b' + k), 'game', { prio: 1, dur: 3.2, sfx: k === 'bomb' ? 'BOUM !' : pick(SFXW.bonus, 'sfxb') }); },
+    streak() { },
+    over(isRecord) { setTimeout(() => { if (G.state.mode !== 'over') return; hide(); setTimeout(() => roast(isRecord ? 'record' : 'over', { where: 'over' }), 400); }, 700); },
     clear() { hide(); }
   };
   document.addEventListener('click', e => { if (e.target.closest('#play, #again, #menuHome, #armBtn, #overArm')) hide(); });

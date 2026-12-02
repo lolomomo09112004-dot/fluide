@@ -231,6 +231,7 @@ body { font-family: var(--round); }
 .jsfx text { font: 900 17px var(--round, system-ui); fill: #fff; stroke: var(--ink); stroke-width: 3px; paint-order: stroke; stroke-linejoin: round; }
 @keyframes jstar { 50% { transform: rotate(8deg) scale(1.1); } }
 #joke[data-kind="hurt"] .jb, #joke[data-kind="hurt"] .jb::before { background-color: #ff9f8a; }
+#joke[data-kind="roast"] .jb, #joke[data-kind="roast"] .jb::before { background-color: #ffb36b; }
 #joke[data-kind="special"] .jb, #joke[data-kind="special"] .jb::before, #joke[data-kind="record"] .jb, #joke[data-kind="record"] .jb::before { background-color: #ffe97a; }
 .jsmoke { position: absolute; left: 0; bottom: 58px; width: 80px; height: 60px; pointer-events: none; }
 .jsmoke svg { position: absolute; left: 4px; bottom: 0; width: 34px; opacity: 0; animation: jsm 3.4s ease-out infinite; }
