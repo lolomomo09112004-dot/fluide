@@ -171,11 +171,12 @@
     tilt.mat = transM(mulM(mulM(FLIP_Z, rotScreen), mulM(transM(matFromQuat(tilt.cur)), SWAP_YZ)));  // prêt pour WebGL
   }
 
-  let drift = 0;
+  let drift = 0, driftLocked = false;
+  const look = { yaw: 0, pitch: 0 };  // visée au doigt quand il n'y a pas de gyroscope
   function viewMatrix() {
     if (tilt.mat) return new Float32Array(tilt.mat);  // mode caméra : suit le téléphone à 360°
-    const cy = Math.cos(drift), sy = Math.sin(drift);
-    return new Float32Array([cy, 0, -sy, 0, 1, 0, sy, 0, cy]);  // sinon : lente rotation automatique
+    const yaw = drift + look.yaw, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(look.pitch), sp = Math.sin(look.pitch);
+    return new Float32Array([cy, sp * sy, -cp * sy, 0, cp, sp, sy, -sp * cy, cp * cy]);  // sinon : rotation lente + glisser du doigt
   }
 
   /* ===================== Dessin ===================== */
@@ -217,15 +218,16 @@
   const showNote = text => { note.textContent = text; note.hidden = !text; };
 
   const tiltSwitch = panel.querySelector('[data-key="tilt"]');
-  tiltSwitch.addEventListener('click', async () => {
-    const next = tiltSwitch.getAttribute('aria-checked') !== 'true';
+  async function setTilt(next) {
     showNote('');
     if (next) {
-      if (!(await enableTilt())) { showNote("L'inclinaison n'est pas disponible ou l'accès a été refusé."); return; }
+      if (!(await enableTilt())) { showNote("L'inclinaison n'est pas disponible ou l'accès a été refusé."); return false; }
       showNote('Bouge ton téléphone dans toutes les directions pour regarder le ciel.');
     } else disableTilt();
     tiltSwitch.setAttribute('aria-checked', String(next));
-  });
+    return true;
+  }
+  tiltSwitch.addEventListener('click', () => setTilt(tiltSwitch.getAttribute('aria-checked') !== 'true'));
 
   function syncQuality() { panel.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.q === settings.quality))); }
   panel.querySelectorAll('.seg button').forEach(btn => btn.addEventListener('click', () => {
@@ -235,7 +237,26 @@
   syncQuality();
 
   ['gesturestart', 'gesturechange', 'contextmenu'].forEach(ev => document.addEventListener(ev, e => e.preventDefault()));
-  document.addEventListener('touchmove', e => { if (e.target === canvas) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchmove', e => { if (e.target === canvas || e.target.id === 'fx') e.preventDefault(); }, { passive: false });
+
+  // Sans gyroscope (ordinateur), on regarde autour en glissant le doigt ou la souris.
+  let drag = null;
+  document.addEventListener('pointerdown', e => { if (e.target === canvas || e.target.id === 'fx') drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+  document.addEventListener('pointermove', e => {
+    if (!drag || drag.id !== e.pointerId || tilt.mat) return;
+    look.yaw += (e.clientX - drag.x) * 0.004; look.pitch = clamp(look.pitch + (e.clientY - drag.y) * 0.004, -1.4, 1.4);
+    drag.x = e.clientX; drag.y = e.clientY;
+  });
+  ['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, () => { drag = null; }));
+
+  // Ce dont le mini-jeu a besoin.
+  window.FluideSky = {
+    canvas, viewMatrix, panel, closePanel, setTilt,
+    focal: () => STAR_FOCAL * Math.max(canvas.width, canvas.height) / canvas.height,
+    tiltOn: () => tilt.on, tiltReady: () => tilt.ready && !!tilt.mat,
+    lockDrift: v => { driftLocked = v; },
+    onFrame: []
+  };
 
   /* ===================== Démarrage ===================== */
 
@@ -249,9 +270,10 @@
   let last = performance.now(), clock = 0;
   function frame(now) {
     const dt = Math.min((now - last) / 1000, 0.05);
-    last = now; clock += dt; drift += dt * 0.012;
+    last = now; clock += dt; if (!driftLocked) drift += dt * 0.012;
     updateTilt(dt);
     render(clock);
+    window.FluideSky.onFrame.forEach(fn => fn(dt, clock));
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
