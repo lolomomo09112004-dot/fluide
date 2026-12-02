@@ -21,7 +21,11 @@
 
 <div id="home">
   <canvas id="homeArt"></canvas>
-  <div id="homeUi"><button id="play" type="button">Jouer</button><p id="homeBest"></p></div>
+  <div id="homeUi"><button id="play" type="button">Jouer</button><button id="armBtn" type="button">Arsenal</button><p id="homeBest"></p></div>
+</div>
+<div id="armory" hidden>
+  <div id="armHead"><button id="armClose" type="button" aria-label="Fermer">‹ Retour</button><h2>Arsenal</h2><div class="seedsBox">🌱 <span id="armSeeds">0</span></div></div>
+  <div id="armList"></div>
 </div>
 <div id="hud" hidden>
   <div class="pill"><span class="spark">★</span> <span id="score">0</span></div>
@@ -31,9 +35,11 @@
 <div id="over" hidden>
   <h2>Partie terminée</h2>
   <p class="big"><span id="overScore">0</span> points</p>
+  <p class="best seeds" id="overSeeds"></p>
   <p class="best">Vague atteinte : <span id="overWave">1</span></p>
   <p class="best">Meilleur score : <span id="overBest">0</span></p>
   <button id="again" type="button">Rejouer</button>
+  <button id="overArm" type="button">Arsenal</button>
   <button id="menuHome" type="button">Menu</button>
 </div>
 <button id="fire" type="button" aria-label="Lancer un joint">

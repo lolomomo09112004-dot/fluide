@@ -13,7 +13,7 @@
 
   const store = (() => { try { return JSON.parse(localStorage.getItem('fluide-game-v1')) || {}; } catch (e) { return {}; } })();
   if (store.sound === undefined) store.sound = true;
-  store.best = store.best || 0;
+  store.best = store.best || 0; store.seeds = store.seeds || 0; store.owned = store.owned || { classique: 1 }; store.eq = store.eq || 'classique';
   const persist = () => { try { localStorage.setItem('fluide-game-v1', JSON.stringify(store)); } catch (e) { /* ignore */ } };
 
   const el = { hud: $('hud'), score: $('score'), lives: $('lives'), fire: $('fire'), over: $('over'), toast: $('toast'),
@@ -25,6 +25,45 @@
 
   const ARENA = { yaw: 56, elMin: -14, elMax: 32 };   // zone du ciel (en degrés) autour de la direction où tu regardes au départ
   const MAX_LIVES = 3, FIRE_DELAY = 0.32, SHOT_TIME = 0.42;
+
+  /* ===================== Arsenal : 20 armes, 5 niveaux chacune ===================== */
+
+  // d = délai entre deux tirs (s) · dmg = dégâts · n = nb de joints · sp = éventail · aim = rayon de visée · spl = explosion · ch = rebonds · size = taille
+  const PAPER = {
+    white: ['#a8946a', '#e9dcb4', '#fffdf3', '#eadfbb', '#8f7c55'], brown: ['#5e3d1f', '#a9774a', '#e2b284', '#a9774a', '#4a2f16'],
+    green: ['#245a22', '#4f9f45', '#a6ec86', '#4f9f45', '#1d4a1c'], gold: ['#8a6a10', '#dcb02c', '#fff1a6', '#dcb02c', '#765a0c'],
+    purple: ['#3a1f66', '#8a5ac8', '#d6b4ff', '#8a5ac8', '#2e1952'], blue: ['#1c4a7a', '#4a95d8', '#b4deff', '#4a95d8', '#173a60'],
+    pink: ['#8a2a55', '#e0609a', '#ffc4de', '#e0609a', '#6e2044'], black: ['#141414', '#3c3c3c', '#7a7a7a', '#3c3c3c', '#0a0a0a'], red: ['#6e1414', '#cc3a3a', '#ffb0a0', '#cc3a3a', '#561010']
+  };
+  const WEAPONS = [
+    { id: 'classique', name: 'Le Classique', cost: 0, d: 0.32, dmg: 1, paper: 'white', smoke: '238,246,240', info: 'Le basique, fiable.' },
+    { id: 'cone', name: 'Le Cône XL', cost: 150, d: 0.29, dmg: 1, aim: 1.3, size: 1.15, paper: 'white', smoke: '238,246,240', info: 'Plus gros, plus facile à placer.' },
+    { id: 'serre', name: 'Le Roulé Serré', cost: 300, d: 0.24, dmg: 1, paper: 'green', smoke: '200,245,200', info: 'Cadence améliorée.' },
+    { id: 'brun', name: 'Le Brun', cost: 500, d: 0.22, dmg: 1, aim: 1.2, paper: 'brown', smoke: '214,190,160', info: 'Fumée épaisse, tir rapide.' },
+    { id: 'double', name: 'Le Double', cost: 750, d: 0.3, dmg: 1, n: 2, sp: 0.05, paper: 'white', smoke: '238,246,240', info: 'Deux joints à la fois.' },
+    { id: 'gros', name: 'Le Gros Calibre', cost: 1000, d: 0.36, dmg: 2, size: 1.4, paper: 'gold', smoke: '255,236,170', info: 'Tue les costauds en un tir.' },
+    { id: 'petard', name: 'Le Pétard', cost: 1300, d: 0.3, dmg: 1, spl: 0.12, paper: 'red', smoke: '255,200,170', info: 'Explosion qui touche les voisins.' },
+    { id: 'turbo', name: 'Le Turbo', cost: 1700, d: 0.16, dmg: 1, paper: 'blue', smoke: '190,225,255', info: 'Cadence très rapide.' },
+    { id: 'triple', name: 'Le Triple', cost: 2100, d: 0.3, dmg: 1, n: 3, sp: 0.08, paper: 'pink', smoke: '255,205,225', info: 'Trois joints en éventail.' },
+    { id: 'eclair', name: "L'Éclair", cost: 2600, d: 0.26, dmg: 1, ch: 2, paper: 'blue', smoke: '170,215,255', info: 'Saute sur 2 feuilles proches.' },
+    { id: 'radar', name: 'Le Radar', cost: 3000, d: 0.22, dmg: 1, aim: 2.2, paper: 'green', smoke: '170,255,200', info: 'Visée très tolérante.' },
+    { id: 'bombe', name: 'La Bombe', cost: 3500, d: 0.4, dmg: 2, spl: 0.2, size: 1.3, paper: 'black', smoke: '150,150,150', info: 'Gros dégâts, grosse explosion.' },
+    { id: 'gatling', name: 'La Gatling', cost: 4200, d: 0.1, dmg: 1, paper: 'gold', smoke: '255,240,190', info: 'Un déluge de joints.' },
+    { id: 'eventail', name: "L'Éventail", cost: 5000, d: 0.34, dmg: 1, n: 5, sp: 0.14, paper: 'purple', smoke: '220,190,255', info: 'Cinq joints en large.' },
+    { id: 'tonnerre', name: 'Le Tonnerre', cost: 6000, d: 0.24, dmg: 1, ch: 4, paper: 'purple', smoke: '200,170,255', info: 'La foudre saute sur 4 feuilles.' },
+    { id: 'dragon', name: 'Le Dragon', cost: 7200, d: 0.18, dmg: 1, spl: 0.12, paper: 'red', smoke: '255,170,120', info: 'Rapide et explosif.' },
+    { id: 'titan', name: 'Le Titan', cost: 8500, d: 0.3, dmg: 3, spl: 0.12, size: 1.7, paper: 'gold', smoke: '255,225,150', info: 'Écrase tout sur son passage.' },
+    { id: 'cosmique', name: 'Le Cosmique', cost: 10000, d: 0.12, dmg: 1, n: 2, sp: 0.06, ch: 1, paper: 'blue', smoke: '150,200,255', info: 'Double, rapide, et ça rebondit.' },
+    { id: 'nuage', name: 'Le Nuage Noir', cost: 12500, d: 0.15, dmg: 2, spl: 0.16, ch: 2, paper: 'black', smoke: '110,110,125', info: 'Explosions, rebonds, dégâts doubles.' },
+    { id: 'roi', name: 'Le Roi 420', cost: 15000, d: 0.09, dmg: 2, n: 3, sp: 0.1, spl: 0.14, ch: 3, size: 1.3, paper: 'gold', smoke: '190,255,160', info: 'La totale. Respect.' }
+  ];
+  const wById = id => WEAPONS.find(w => w.id === id) || WEAPONS[0];
+  function wstats(w, lv) {
+    return { delay: w.d * (1 - 0.06 * (lv - 1)), dmg: w.dmg + (lv >= 5 ? 1 : 0), n: w.n || 1, spread: w.sp || 0, aim: (w.aim || 1) * (1 + 0.05 * (lv - 1)),
+      splash: (w.spl || 0) * (1 + 0.1 * (lv - 1)), chain: w.ch || 0, size: w.size || 1 };
+  }
+  const curW = () => wById(store.eq), curLv = () => store.owned[store.eq] || 1, curStats = () => wstats(curW(), curLv());
+  const upCost = (w, lv) => Math.round((w.cost * 0.3 + 80) * lv / 10) * 10;
 
   /* ===================== Sons (synthétisés) ===================== */
 
@@ -191,7 +230,8 @@
 
   // Le joint, vu en 3D : un cône de papier ombré, avec braise, cendre, bout en carton et torsades.
   // L'axe tourne dans l'espace pendant le vol, la perspective change la taille des deux bouts.
-  function drawJoint(c, cx, cy, dx, dy, L, tm, roll) {
+  function drawJoint(c, cx, cy, dx, dy, L, tm, roll, pal) {
+    pal = pal || PAPER.white;
     const ph = 0.3 + 0.55 * Math.sin(tm * 9), aw = Math.atan2(dy, dx) + 0.2 * Math.sin(tm * 7);
     const ax = Math.cos(aw) * Math.cos(ph), ay = Math.sin(aw) * Math.cos(ph), az = Math.sin(ph);   // az > 0 : le bout filtre s'éloigne
     const pB = 1 / (1 - az * 0.5), pF = 1 / (1 + az * 0.5), h = L / 2, r = L * 0.085;
@@ -209,7 +249,7 @@
     c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.moveTo(B.x + nx * rB + 3, B.y + ny * rB + 5); c.lineTo(F.x + nx * rF + 3, F.y + ny * rF + 5); c.lineTo(F.x - nx * rF + 3, F.y - ny * rF + 5); c.lineTo(B.x - nx * rB + 3, B.y - ny * rB + 5); c.fill();
     // corps en papier : dégradé cylindrique
     const bg = c.createLinearGradient(B.x + nx * rB, B.y + ny * rB, B.x - nx * rB, B.y - ny * rB);
-    bg.addColorStop(0, '#a8946a'); bg.addColorStop(0.22, '#e9dcb4'); bg.addColorStop(0.45, '#fffdf3'); bg.addColorStop(0.75, '#eadfbb'); bg.addColorStop(1, '#8f7c55');
+    bg.addColorStop(0, pal[0]); bg.addColorStop(0.22, pal[1]); bg.addColorStop(0.45, pal[2]); bg.addColorStop(0.75, pal[3]); bg.addColorStop(1, pal[4]);
     c.fillStyle = bg; c.beginPath(); c.moveTo(B.x + nx * rB, B.y + ny * rB); c.lineTo(F.x + nx * rF, F.y + ny * rF); c.lineTo(F.x - nx * rF, F.y - ny * rF); c.lineTo(B.x - nx * rB, B.y - ny * rB); c.closePath(); c.fill();
     c.strokeStyle = 'rgba(80,60,30,.55)'; c.lineWidth = Math.max(1, r * 0.07); c.stroke();
     // herbe qui se devine à travers le papier, près de la braise
@@ -246,7 +286,7 @@
   }
 
   // Fumée : de grosses bouffées qui grossissent, montent et s'effacent.
-  function puff(x, y, vx, vy, r0, r1, life, a) { G.smoke.push({ x, y, vx, vy, r0, r1, age: 0, life, a, sd: rand(0, 6.3) }); }
+  function puff(x, y, vx, vy, r0, r1, life, a, col) { G.smoke.push({ x, y, vx, vy, r0, r1, age: 0, life, a, col: col || '238,246,240', sd: rand(0, 6.3) }); }
   function drawSmoke(c, dt, D) {
     for (let i = G.smoke.length - 1; i >= 0; i--) {
       const p = G.smoke[i]; p.age += dt;
@@ -255,7 +295,7 @@
       p.x += (p.vx + Math.sin(p.age * 5 + p.sd) * 18 * D) * dt; p.y += p.vy * dt; p.vy -= 22 * D * dt; p.vx *= 0.985;
       const rad = p.r0 + (p.r1 - p.r0) * e, al = p.a * Math.pow(1 - k, 1.4) * Math.min(1, p.age * 14);
       const g = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad);
-      g.addColorStop(0, `rgba(238,246,240,${al})`); g.addColorStop(0.55, `rgba(205,222,210,${al * 0.7})`); g.addColorStop(1, 'rgba(190,210,195,0)');
+      g.addColorStop(0, `rgba(${p.col},${al})`); g.addColorStop(0.55, `rgba(${p.col},${al * 0.65})`); g.addColorStop(1, `rgba(${p.col},0)`);
       c.fillStyle = g; c.beginPath(); c.arc(p.x, p.y, rad, 0, TAU); c.fill();
     }
   }
@@ -295,7 +335,7 @@
   /* ===================== État du jeu ===================== */
 
   const G = { mode: 'off', score: 0, lives: MAX_LIVES, kills: 0, yaw0: 0, el0: 0, needCenter: false, waited: 0, readyT: 0,
-    ox: [], shots: [], parts: [], rings: [], texts: [], flashes: [], smoke: [], wave: 1, waveLeft: 0, phase: 'spawn', clearT: 0, banner: null, slow: 0, dbl: 0, rapid: 0, tintT: 0, tintC: '255,255,255', recoil: 0, hit: 0, red: 0, shake: 0, cd: 0, holding: false, lock: false, spawnT: 0 };
+    ox: [], shots: [], parts: [], rings: [], texts: [], flashes: [], smoke: [], arcs: [], wave: 1, waveLeft: 0, phase: 'spawn', clearT: 0, banner: null, slow: 0, dbl: 0, rapid: 0, tintT: 0, tintC: '255,255,255', recoil: 0, hit: 0, red: 0, shake: 0, cd: 0, holding: false, lock: false, spawnT: 0 };
 
   const waveEl = document.createElement('div'); waveEl.className = 'pill'; waveEl.id = 'wavePill'; el.hud.appendChild(waveEl);
   const effEl = document.createElement('div'); effEl.id = 'effects'; el.hud.appendChild(effEl);
@@ -327,7 +367,7 @@
       if (!ok) say('Pas de gyroscope : glisse ton doigt pour viser.', 3800);
     }
     sky.lockDrift(true); sky.closePanel();
-    Object.assign(G, { mode: 'ready', score: 0, lives: MAX_LIVES, kills: 0, ox: [], shots: [], parts: [], rings: [], texts: [], flashes: [], smoke: [], wave: 1, waveLeft: 0, phase: 'spawn', clearT: 0, banner: null, slow: 0, dbl: 0, rapid: 0, tintT: 0, tintC: '255,255,255',
+    Object.assign(G, { mode: 'ready', score: 0, lives: MAX_LIVES, kills: 0, ox: [], shots: [], parts: [], rings: [], texts: [], flashes: [], smoke: [], arcs: [], wave: 1, waveLeft: 0, phase: 'spawn', clearT: 0, banner: null, slow: 0, dbl: 0, rapid: 0, tintT: 0, tintC: '255,255,255',
       recoil: 0, hit: 0, red: 0, shake: 0, cd: 0, holding: false, needCenter: true, waited: 0, readyT: 0, spawnT: 0 });
     el.over.hidden = true; el.hud.hidden = false; el.fire.classList.add('on'); renderLives(); renderScore(false);
     swGame.setAttribute('aria-checked', 'true');
@@ -341,8 +381,48 @@
   function gameOver() {
     G.mode = 'over'; G.holding = false; el.fire.classList.remove('on', 'down');
     if (G.score > store.best) { store.best = G.score; persist(); }
+    const earned = Math.floor(G.score / 10) + 15 * (G.wave - 1); store.seeds += earned; persist(); $('overSeeds').textContent = `+${earned} graines (total ${store.seeds})`;
     $('overWave').textContent = G.wave; el.overScore.textContent = G.score; el.overBest.textContent = store.best; el.over.hidden = false;
   }
+
+  /* ===================== Arsenal (écran) ===================== */
+
+  const arm = $('armory'), armList = $('armList');
+  function wtags(w, lv) {
+    const st = wstats(w, lv), t = [`${(st.n / st.delay).toFixed(1)} tirs/s`, `Dégâts ${st.dmg}`];
+    if (st.n > 1) t.push(`×${st.n} joints`); if (st.splash) t.push('Explosion'); if (st.chain) t.push(`Rebonds ${st.chain}`); if (st.aim > 1.1) t.push('Visée large'); if (st.size > 1.1) t.push('Gros joint');
+    return t;
+  }
+  function renderArmory() {
+    $('armSeeds').textContent = store.seeds; armList.innerHTML = '';
+    WEAPONS.forEach(w => {
+      const lv = store.owned[w.id] || 0, shown = Math.max(1, lv), eq = store.eq === w.id, card = document.createElement('div');
+      card.className = 'wcard' + (eq ? ' eq' : '') + (lv ? '' : ' locked');
+      const pips = [1, 2, 3, 4, 5].map(i => `<i class="${i <= lv ? 'on' : ''}"></i>`).join('');
+      let btns;
+      if (!lv) btns = `<button data-act="buy" data-id="${w.id}" ${store.seeds >= w.cost ? '' : 'disabled'}>Acheter 🌱 ${w.cost}</button>`;
+      else {
+        const up = lv < 5 ? `<button class="alt" data-act="up" data-id="${w.id}" ${store.seeds >= upCost(w, lv) ? '' : 'disabled'}>Niv ${lv + 1} · 🌱 ${upCost(w, lv)}</button>` : '<button class="alt" disabled>Niveau max</button>';
+        btns = `<button data-act="eq" data-id="${w.id}" ${eq ? 'disabled' : ''}>${eq ? 'Équipée ✓' : 'Équiper'}</button>${up}`;
+      }
+      card.innerHTML = `<canvas width="360" height="128" data-id="${w.id}"></canvas><h3>${w.name}</h3><p>${w.info}</p><div class="wstats">${wtags(w, shown).map(x => `<span>${x}</span>`).join('')}</div><div class="pips">${pips}</div><div class="wbtns">${btns}</div>`;
+      armList.appendChild(card);
+      const c = card.querySelector('canvas'), x = c.getContext('2d'); x.clearRect(0, 0, 360, 128);
+      drawJoint(x, 180, 64, 1, -0.35, 190 * (w.size || 1) * 0.85, 0.4, 0.8, PAPER[w.paper]);
+    });
+  }
+  function openArmory() { renderArmory(); arm.hidden = false; }
+  armList.addEventListener('click', e => {
+    const b = e.target.closest('button[data-act]'); if (!b || b.disabled) return; const w = wById(b.dataset.id), lv = store.owned[w.id] || 0;
+    if (b.dataset.act === 'buy' && store.seeds >= w.cost) { store.seeds -= w.cost; store.owned[w.id] = 1; store.eq = w.id; }
+    else if (b.dataset.act === 'up' && lv < 5 && store.seeds >= upCost(w, lv)) { store.seeds -= upCost(w, lv); store.owned[w.id] = lv + 1; }
+    else if (b.dataset.act === 'eq') store.eq = w.id;
+    persist(); renderArmory(); updateHomeInfo();
+  });
+  $('armClose').addEventListener('click', () => { arm.hidden = true; updateHomeInfo(); });
+  $('armBtn').addEventListener('click', openArmory);
+  $('overArm').addEventListener('click', openArmory);
+  function updateHomeInfo() { $('homeBest').textContent = `${store.best ? `Meilleur score : ${store.best} · ` : ''}🌱 ${store.seeds} · Arme : ${curW().name} niv ${curLv()}`; }
 
   /* ===================== Écran d'accueil PodStrike ===================== */
 
@@ -424,7 +504,7 @@
   }
   function homeLoop(ms) { if (!homeOn) return; drawHome(ms / 1000); requestAnimationFrame(homeLoop); }
   function showHome() {
-    homeOn = true; document.body.classList.add('home'); home.classList.remove('off'); $('homeBest').textContent = store.best ? `Meilleur score : ${store.best}` : '';
+    homeOn = true; document.body.classList.add('home'); home.classList.remove('off'); updateHomeInfo();
     requestAnimationFrame(homeLoop);
   }
   function hideHome() { homeOn = false; document.body.classList.remove('home'); home.classList.add('off'); }
@@ -482,20 +562,24 @@
 
   function fire() {
     if (G.mode !== 'play' || G.cd > 0) return;
-    G.cd = G.rapid > 0 ? 0.11 : FIRE_DELAY; G.recoil = 1;
+    const w = curW(), st = curStats();
+    G.cd = G.rapid > 0 ? Math.min(st.delay * 0.4, 0.11) : st.delay; G.recoil = 1;
     el.fire.classList.remove('kick'); void el.fire.offsetWidth; el.fire.classList.add('kick');
     sfxFire();
-    const o = origin(), D = dpr();
-    // cible : le bœuf le plus proche du centre, s'il est sous le viseur
-    let best = null, bd = 1e9;
-    for (const ox of G.ox) {
-      if (!ox.vis || ox.dead) continue;
-      const d = Math.hypot(ox.sx - W / 2, ox.sy - H / 2);
-      if (d < Math.max(ox.size * 0.4, 30 * D) && d < bd) { best = ox; bd = d; }
+    const o = origin(), D = dpr(), m = Math.min(W, H);
+    for (let i = 0; i < st.n; i++) {
+      const off = i - (st.n - 1) / 2, ax = W / 2 + off * st.spread * m * 1.8, ay = H / 2 + (Math.abs(off) * 0.25 - 0.1) * st.spread * m * (st.n > 1 ? 1 : 0);
+      let best = null, bd = 1e9;
+      for (const ox of G.ox) {
+        if (!ox.vis || ox.dead) continue;
+        const d = Math.hypot(ox.sx - ax, ox.sy - ay);
+        if (d < Math.max(ox.size * 0.4, 30 * D) * st.aim && d < bd) { best = ox; bd = d; }
+      }
+      G.shots.push({ x0: o.x, y0: o.y, x1: best ? best.sx : ax, y1: best ? best.sy : ay, t: -i * 0.045, target: best, tm: rand(0, 6),
+        dmg: st.dmg, splash: st.splash * m, chain: st.chain, size: st.size, pal: PAPER[w.paper], smoke: w.smoke });
     }
-    G.shots.push({ x0: o.x, y0: o.y, x1: best ? best.sx : W / 2, y1: best ? best.sy : H / 2, t: 0, target: best, tm: rand(0, 6) });
     G.flashes.push({ x: o.x, y: o.y, t: 0 });
-    for (let i = 0; i < 7; i++) puff(o.x + rand(-10, 10) * D, o.y + rand(-10, 10) * D, rand(-90, 20) * D, rand(-90, -20) * D, 8 * D, rand(36, 60) * D, rand(0.7, 1.2), 0.5);
+    for (let i = 0; i < 7; i++) puff(o.x + rand(-10, 10) * D, o.y + rand(-10, 10) * D, rand(-90, 20) * D, rand(-90, -20) * D, 8 * D, rand(36, 60) * D, rand(0.7, 1.2), 0.5, w.smoke);
     G.shake = Math.max(G.shake, 0.25);
   }
 
@@ -528,20 +612,44 @@
       G.ox.forEach(o => { if (!o.dead && o.type === 'leaf' && o.vis) killEnemy(o, true); });
     }
   }
-  function impact(shot) {
-    const D = dpr(), ox = shot.target;
-    if (ox && !ox.dead && ox.type === 'bonus') { collect(ox); return; }
-    if (ox && !ox.dead && ox.hp > 1) {   // gros costaud : il encaisse un tir
-      ox.hp--; ox.hurt = 1; G.hit = 1; G.shake = 0.6; sfxBoom(0.6);
+  // inflige des dégâts : renvoie 'kill', 'hurt' ou 'bonus'
+  function dealDamage(ox, dmg) {
+    if (ox.dead) return null;
+    if (ox.type === 'bonus') { collect(ox); return 'bonus'; }
+    if (ox.hp > dmg) {   // costaud : il encaisse
+      ox.hp -= dmg; ox.hurt = 1;
       G.rings.push({ x: ox.sx, y: ox.sy, r1: ox.size * 0.6, t: 0, dur: 0.3, c: '255,230,120' });
       burst(ox.sx, ox.sy, 14, ['#ffe27a', '#ffffff', '#7be05a'], 300);
-      G.texts.push({ x: ox.sx, y: ox.sy - ox.size * 0.4, t: 0, s: 'Encore !' }); return;
+      G.texts.push({ x: ox.sx, y: ox.sy - ox.size * 0.4, t: 0, s: 'Encore !' }); return 'hurt';
     }
-    if (ox && !ox.dead) { killEnemy(ox, false); G.hit = 1; G.shake = 0.9; sfxBoom(); sfxPouf(); }
+    killEnemy(ox, false); return 'kill';
+  }
+  function bolt(x0, y0, x1, y1) { G.arcs.push({ x0, y0, x1, y1, t: 0, sd: rand(0, 99) }); }
+  function impact(shot) {
+    const D = dpr(), ox = shot.target; let res = null, px = shot.x1, py = shot.y1;
+    if (ox && !ox.dead) { px = ox.sx; py = ox.sy; res = dealDamage(ox, shot.dmg); }
+    if (res === 'bonus') return;
+    if (shot.splash > 0) {   // explosion : touche aussi les voisins
+      G.rings.push({ x: px, y: py, r1: shot.splash, t: 0, dur: 0.45, c: '255,170,70' });
+      burst(px, py, 18, ['#ffb02e', '#ff6a1a', '#fff3c4'], 360);
+      for (const o of G.ox.slice()) { if (o !== ox && !o.dead && o.vis && o.type === 'leaf' && Math.hypot(o.sx - px, o.sy - py) < shot.splash + o.size * 0.3) { if (dealDamage(o, shot.dmg) === 'kill') res = res || 'kill'; } }
+      if (!res) res = 'splash';
+    }
+    if (ox && res && shot.chain > 0) {   // l'éclair saute de feuille en feuille
+      let cur = { x: px, y: py }; const hit = new Set([ox]);
+      for (let j = 0; j < shot.chain; j++) {
+        let nx = null, nd = Math.min(W, H) * 0.42;
+        for (const o of G.ox) { if (o.dead || !o.vis || o.type !== 'leaf' || hit.has(o)) continue; const d = Math.hypot(o.sx - cur.x, o.sy - cur.y); if (d < nd) { nx = o; nd = d; } }
+        if (!nx) break; hit.add(nx); bolt(cur.x, cur.y, nx.sx, nx.sy); cur = { x: nx.sx, y: nx.sy }; dealDamage(nx, shot.dmg);
+      }
+    }
+    if (res === 'kill') { G.hit = 1; G.shake = 0.9; sfxBoom(); sfxPouf(); }
+    else if (res === 'hurt') { G.hit = 1; G.shake = 0.6; sfxBoom(0.6); }
+    else if (res === 'splash') { G.shake = 0.5; sfxBoom(0.7); }
     else {
       G.rings.push({ x: shot.x1, y: shot.y1, r1: 34 * D, t: 0, dur: 0.3, c: '120,210,255' });
       burst(shot.x1, shot.y1, 8, ['#aee6ff', '#ffffff'], 200);
-      for (let i = 0; i < 3; i++) puff(shot.x1, shot.y1, rand(-40, 40) * D, rand(-40, 0) * D, 8 * D, rand(24, 40) * D, 0.9, 0.4);
+      for (let i = 0; i < 3; i++) puff(shot.x1, shot.y1, rand(-40, 40) * D, rand(-40, 0) * D, 8 * D, rand(24, 40) * D, 0.9, 0.4, shot.smoke);
       sfxBoom(0.25);
     }
   }
@@ -607,7 +715,7 @@
       o.size = bonus ? 0.125 * pop * pxPerTan / pr.z : 0.2 * (0.55 + 0.65 * o.grow) * pop * (o.k || 1) * pxPerTan / pr.z;
       o.sx = pr.x; o.sy = pr.y; o.vis = !o.dead;
       if (o.dead) continue;
-      if (Math.hypot(o.sx - cx, o.sy - cy) < Math.max(o.size * (bonus ? 0.8 : 0.4), 30 * D)) G.lock = true;
+      if (Math.hypot(o.sx - cx, o.sy - cy) < Math.max(o.size * (bonus ? 0.8 : 0.4), 30 * D) * (bonus ? 1 : curStats().aim)) G.lock = true;
       ctx.save(); ctx.translate(o.sx, o.sy);
       if (bonus) {
         ctx.globalAlpha = Math.min(1, o.pop * 1.5, (o.dur - o.age) * 2); ctx.scale(o.size, o.size); drawBonus(ctx, o.kind, clock + o.ph);
@@ -637,15 +745,29 @@
     // joints en vol
     for (let i = G.shots.length - 1; i >= 0; i--) {
       const s = G.shots[i]; s.t += dt / SHOT_TIME; s.tm += dt;
+      if (s.t < 0) continue;
       const k = Math.min(1, s.t);
       if (s.target && !s.target.dead && s.target.vis) { s.x1 = s.target.sx; s.y1 = s.target.sy; }
       const pos = kk => { const e = Math.pow(kk, 0.85); return { x: s.x0 + (s.x1 - s.x0) * e, y: s.y0 + (s.y1 - s.y0) * e - Math.sin(Math.PI * kk) * 0.07 * H }; };
       const a = pos(k), b = pos(Math.min(1, k + 0.03)), dxv = b.x - a.x, dyv = b.y - a.y, dl = Math.hypot(dxv, dyv) || 1;
-      const L = Math.min(W, H) * 0.3 * (1 - 0.55 * k);
-      const B = drawJoint(ctx, a.x, a.y, dxv / dl, dyv / dl, L, s.tm, s.tm * 14);
-      for (let q = 0; q < 2; q++) puff(B.x + rand(-3, 3) * D, B.y + rand(-3, 3) * D, (-dxv / dl * 60 + rand(-25, 25)) * D, (-dyv / dl * 60 + rand(-25, 10)) * D, 5 * D, rand(22, 40) * D * (1 - 0.3 * k), rand(0.8, 1.3), 0.5);
+      const L = Math.min(W, H) * 0.3 * s.size * (1 - 0.55 * k);
+      const B = drawJoint(ctx, a.x, a.y, dxv / dl, dyv / dl, L, s.tm, s.tm * 14, s.pal);
+      for (let q = 0; q < 2; q++) puff(B.x + rand(-3, 3) * D, B.y + rand(-3, 3) * D, (-dxv / dl * 60 + rand(-25, 25)) * D, (-dyv / dl * 60 + rand(-25, 10)) * D, 5 * D, rand(22, 40) * D * (1 - 0.3 * k), rand(0.8, 1.3), 0.5, s.smoke);
       if (Math.random() < 0.5) G.parts.push({ x: B.x, y: B.y, vx: rand(-60, 60) * D, vy: rand(-70, 20) * D, age: 0, life: rand(0.25, 0.5), s: rand(2, 4) * D, c: Math.random() < 0.5 ? '#ffb02e' : '#ff6a1a' });
       if (k >= 1) { impact(s); G.shots.splice(i, 1); }
+    }
+
+    // éclairs (rebonds)
+    for (let i = G.arcs.length - 1; i >= 0; i--) {
+      const q = G.arcs[i]; q.t += dt / 0.28; if (q.t >= 1) { G.arcs.splice(i, 1); continue; }
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      for (const [wd, col] of [[9, `rgba(120,255,120,${0.35 * (1 - q.t)})`], [3, `rgba(235,255,225,${1 - q.t})`]]) {
+        ctx.strokeStyle = col; ctx.lineWidth = wd * D; ctx.beginPath(); ctx.moveTo(q.x0, q.y0);
+        const n = 7, dx = q.x1 - q.x0, dy = q.y1 - q.y0, l = Math.hypot(dx, dy) || 1;
+        for (let j = 1; j < n; j++) { const f = j / n, jit = (Math.sin(q.sd * 13 + j * 5.1 + Math.floor(q.t * 9) * 3.7) * 0.5) * 26 * D; ctx.lineTo(q.x0 + dx * f - dy / l * jit, q.y0 + dy * f + dx / l * jit); }
+        ctx.lineTo(q.x1, q.y1); ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // flash à la bouche du « canon »
