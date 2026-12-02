@@ -18,7 +18,7 @@
     medium: { dpr: 2,   stars: 16000 },
     high:   { dpr: 2,   stars: 30000 }
   };
-  const STAR_FOCAL = 1.1;  // plus petit = champ de vision plus large
+  const STAR_FOCAL = 1.1;  // zoom du ciel : plus petit = champ de vision plus large (identique en portrait et en paysage)
 
   const STORE_KEY = 'fluide-settings-v2';
   const settings = Object.assign({ quality: 'medium' }, (() => {
@@ -167,7 +167,7 @@
 
     const angle = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * Math.PI / 180;
     const c = Math.cos(angle), s = Math.sin(angle);
-    const rotScreen = [c, s, 0, -s, c, 0, 0, 0, 1];
+    const rotScreen = [c, -s, 0, s, c, 0, 0, 0, 1];  // le haut de l'écran suit le sens du téléphone, en portrait comme en paysage
     tilt.mat = transM(mulM(mulM(FLIP_Z, rotScreen), mulM(transM(matFromQuat(tilt.cur)), SWAP_YZ)));  // prêt pour WebGL
   }
 
@@ -189,7 +189,7 @@
     gl.uniform1f(U.uAspect, canvas.width / canvas.height);
     gl.uniform1f(U.uTime, time);
     gl.uniform1f(U.uDpr, canvas.width / canvas.clientWidth);
-    gl.uniform1f(U.uFocal, STAR_FOCAL);
+    gl.uniform1f(U.uFocal, STAR_FOCAL * Math.max(canvas.width, canvas.height) / canvas.height);
     gl.bindVertexArray(vao);
     gl.drawArrays(gl.POINTS, 0, Q().stars);
   }
@@ -238,6 +238,7 @@
 
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 150));
+  if (screen.orientation) screen.orientation.addEventListener('change', () => setTimeout(resize, 150));
   resize();
   setTimeout(hideHint, 7000);
   wakeButton();
