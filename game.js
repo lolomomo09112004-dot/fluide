@@ -162,7 +162,7 @@
     c.closePath();
   }
   // Mascotte « feuille » : volumes dégradés, contour net, reflets, visage expressif (dessin original).
-  function drawLeaf(c, t, mad) {
+  function drawLeaf(c, t, mad, talk) {
     const k = clamp((mad - 0.4) / 0.6, 0, 1), sway = Math.sin(t * 1.3) * 0.04, blink = (t * 0.55 % 4) > 3.88 ? 0.12 : 1;
     c.save(); c.translate(0, 0.1); c.lineJoin = 'round'; c.lineCap = 'round';
     c.fillStyle = 'rgba(20,0,50,.22)'; c.beginPath(); c.ellipse(0.02, 0.46, 0.25, 0.045, 0, 0, TAU); c.fill();
@@ -192,7 +192,7 @@
       c.stroke();
     });
     c.strokeStyle = '#0d3f25'; c.lineWidth = 0.016; c.fillStyle = '#3b0f2e';
-    if (k > 0.5) { c.beginPath(); c.ellipse(0, 0.088, 0.045, 0.03 + Math.abs(Math.sin(t * 14)) * 0.012, 0, 0, TAU); c.fill(); c.stroke(); c.fillStyle = '#fff'; c.fillRect(-0.03, 0.062, 0.06, 0.012); }
+    if (k > 0.5 || talk) { c.beginPath(); c.ellipse(0, 0.088, 0.045, (talk ? 0.014 : 0.03) + Math.abs(Math.sin(t * (talk ? 11 : 14))) * (talk ? 0.03 : 0.012), 0, 0, TAU); c.fill(); c.stroke(); c.fillStyle = '#fff'; c.fillRect(-0.03, 0.062, 0.06, 0.012); }
     else { c.beginPath(); c.moveTo(-0.05, 0.065); c.quadraticCurveTo(0, 0.125, 0.05, 0.065); c.quadraticCurveTo(0, 0.075, -0.05, 0.065); c.fill(); c.stroke(); c.fillStyle = '#ff7aa6'; c.beginPath(); c.ellipse(0.01, 0.09, 0.02, 0.016, 0, 0, TAU); c.fill(); }
     c.restore();
   }
@@ -353,9 +353,9 @@
   }
   function gameOver() {
     G.mode = 'over'; G.holding = false; el.fire.classList.remove('on', 'down');
-    if (G.score > store.best) { store.best = G.score; persist(); }
+    const rec = G.score > store.best && G.score > 0; if (G.score > store.best) { store.best = G.score; persist(); }
     const earned = Math.floor(G.score / 10) + 15 * (G.wave - 1); store.seeds += earned; persist(); $('overSeeds').textContent = `+${earned} graines (total ${store.seeds})`;
-    $('overWave').textContent = G.wave; el.overScore.textContent = G.score; el.overBest.textContent = store.best; el.over.hidden = false;
+    $('overWave').textContent = G.wave; el.overScore.textContent = G.score; el.overBest.textContent = store.best; el.over.hidden = false; if (window.Jokes) Jokes.over(rec);
   }
 
   /* ===================== Arsenal (écran) ===================== */
@@ -428,7 +428,7 @@
     const dp = Math.min(window.devicePixelRatio || 1, 2), w = art.clientWidth, h = art.clientHeight;
     if (art.width !== Math.round(w * dp) || art.height !== Math.round(h * dp)) { art.width = Math.round(w * dp); art.height = Math.round(h * dp); }
     const c = hc; c.setTransform(dp, 0, 0, dp, 0, 0); c.clearRect(0, 0, w, h);
-    const land = w > h * 1.25, u = Math.min(h * 0.5, w * 0.5), cx = land ? w * 0.27 : w / 2, cy = h * 0.52, dt = Math.min(0.05, Math.max(0, t - hs.last)); hs.last = t;
+    const land = w > h * 1.25, u = land ? h * 0.42 : Math.min(h * 0.5, w * 0.5), cx = land ? w * 0.27 : w / 2, cy = land ? h * 0.42 : h * 0.52, dt = Math.min(0.05, Math.max(0, t - hs.last)); hs.last = t;
     if (t > hs.nS) { hs.nS = t + 0.45; hs.smoke.push({ x: rand(0, w), y: h * rand(0.75, 1.05), vx: rand(-9, 9), vy: rand(-16, -7), age: 0, life: rand(7, 11), r: rand(0.25, 0.5) * u, c: Math.random() < 0.5 ? '255,120,200' : '90,240,170' }); }
     if (t > hs.nD) { hs.nD = t + 0.06; hs.dust.push({ x: rand(0, w), y: h + 6, vy: rand(-70, -22), sd: rand(0, 6), age: 0, life: rand(5, 9), s: rand(1, 3), c: ['255,150,210', '130,255,190', '255,225,110', '190,160,255'][Math.floor(Math.random() * 4)] }); }
     hs.smoke = hs.smoke.filter(p => p.age < p.life); hs.smoke.forEach(p => { p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt; const k = p.age / p.life, a = 0.16 * Math.sin(Math.PI * k);
@@ -505,7 +505,7 @@
   function beginWave(n) {
     G.wave = n; G.waveLeft = 5 + 2 * n; G.phase = 'spawn'; G.spawnT = 2.5;
     G.banner = { text: `Vague ${n}`, sub: n === 1 ? 'Défends le ciel !' : n === 3 ? 'Des gros costauds arrivent' : 'Ça se corse…', t: 0, dur: 2.3 };
-    waveEl.textContent = `Vague ${n}`;
+    waveEl.textContent = `Vague ${n}`; if (window.Jokes) Jokes.wave(n);
   }
   const oxPos = (o, t) => ({ yaw: G.yaw0 + o.yo + Math.sin(t * o.sp + o.ph) * 5, el: G.el0 + o.eo + Math.sin(t * o.sp * 1.3 + o.ph * 2) * 2.5 });
 
@@ -550,7 +550,7 @@
   function killEnemy(ox, bomb) {
     ox.dead = true;
     const early = Math.round((1 - ox.grow) * 50), base = ox.tough ? 250 : ox.fast ? 150 : 100, pts = (base + early) * (G.dbl > 0 ? 3 : 1);
-    G.kills++; G.score += pts; renderScore(true);
+    G.kills++; G.score += pts; renderScore(true); if (window.Jokes && G.kills % 15 === 0) Jokes.streak();
     G.rings.push({ x: ox.sx, y: ox.sy, r1: ox.size * 0.9, t: 0, dur: 0.5, c: bomb ? '200,160,255' : '140,255,110' });
     if (!bomb) G.rings.push({ x: ox.sx, y: ox.sy, r1: ox.size * 0.55, t: 0, dur: 0.35, c: '255,255,255' });
     burst(ox.sx, ox.sy, bomb ? 16 : 34, ['#7be05a', '#c8ff9a', '#2f9e3d', '#e8ffd0', '#ffe27a'], 420);
@@ -559,7 +559,7 @@
     if (!bomb && Math.random() < 0.26) spawnBonus(ox);
   }
   function collect(b) {
-    b.dead = true; const D = dpr(), col = BONUS[b.kind];
+    b.dead = true; const D = dpr(), col = BONUS[b.kind]; if (window.Jokes) Jokes.bonus(b.kind);
     G.rings.push({ x: b.sx, y: b.sy, r1: b.size * 2.2, t: 0, dur: 0.6, c: '255,255,255' });
     G.rings.push({ x: W / 2, y: H / 2, r1: Math.max(W, H) * 0.6, t: 0, dur: 0.8, c: '255,255,255' });
     burst(b.sx, b.sy, 40, [col[0], col[1], '#ffffff'], 520); sfxBonus(); G.hit = 1; G.shake = Math.max(G.shake, 0.7);
@@ -707,7 +707,7 @@
       if (o.hurt > 0.3) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = o.hurt * 0.6; drawLeaf(ctx, clock + o.ph, o.grow); }
       ctx.restore();
       if (G.mode === 'play' && o.grow >= 1) {   // la feuille est arrivée : une vie en moins
-        o.dead = true; G.lives--; G.red = 1; G.shake = 1.2; renderLives(); sfxBoom(1);
+        o.dead = true; G.lives--; G.red = 1; G.shake = 1.2; renderLives(); sfxBoom(1); if (window.Jokes && G.lives > 0) Jokes.hurt();
         G.rings.push({ x: o.sx, y: o.sy, r1: o.size * 1.1, t: 0, dur: 0.5, c: '255,80,70' });
         burst(o.sx, o.sy, 22, ['#ff5a3d', '#ffb199', '#ffffff'], 380);
         if (G.lives <= 0) gameOver();
@@ -819,5 +819,5 @@
   }
   sky.onFrame.push(frame);
 
-  window.FluideGame = { start, stop, fire, state: G, drawJoint, drawLeaf };  // pratique pour les essais
+  window.FluideGame = { addSeeds(n) { store.seeds += n; persist(); updateHomeInfo(); }, start, stop, fire, state: G, drawJoint, drawLeaf };  // pratique pour les essais
 })();
