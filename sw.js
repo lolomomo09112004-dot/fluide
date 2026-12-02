@@ -1,5 +1,5 @@
 // Réseau d'abord : tu vois toujours la dernière version, le cache sert seulement hors connexion.
-const CACHE = 'fluide-v2';
+const CACHE = 'fluide-v3';
 const FILES = ['./', './index.html', './style.css', './app.js', './manifest.json', './icon.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

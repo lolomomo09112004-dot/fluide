@@ -302,10 +302,14 @@
     gl.bindVertexArray(fullVAO);
   })();
 
-  const view = { yaw: 0, pitch: 0 };
+  const view = { yaw: 0 };
+  function viewMatrix() {
+    if (tilt.mat) return new Float32Array(tilt.mat);  // mode caméra : suit le téléphone à 360°
+    const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw);
+    return new Float32Array([cy, 0, -sy, 0, 1, 0, sy, 0, cy]);  // sinon : lente rotation automatique
+  }
   function drawStars(time) {
-    const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
-    const rot = new Float32Array([cy, sp * sy, -cp * sy, 0, cp, sp, sy, -sp * cy, cp * cy]);
+    const rot = viewMatrix();
     gl.useProgram(starProg.p);
     gl.uniformMatrix3fv(starProg.u.uRot, false, rot);
     gl.uniform1f(starProg.u.uAspect, canvas.width / canvas.height);
@@ -423,14 +427,35 @@
     gl.disable(gl.BLEND);
   }
 
-  /* ===================== Inclinaison ===================== */
+  /* ===================== Inclinaison : le téléphone devient une caméra ===================== */
 
-  const tilt = { on: false, ready: false, beta: 0, gamma: 0, fast: { b: 0, g: 0 }, slow: { b: 0, g: 0 }, g: [0, 0], look: [0, 0] };
+  // Petites fonctions de calcul 3D (matrices 3x3 rangées ligne par ligne).
+  const mulM = (a, b) => {
+    const r = new Array(9);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) r[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j];
+    return r;
+  };
+  const transM = a => [a[0], a[3], a[6], a[1], a[4], a[7], a[2], a[5], a[8]];
+  const matFromQuat = ([x, y, z, w]) => [
+    1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w),
+    2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
+    2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)
+  ];
+  // Orientation du téléphone (alpha, beta, gamma en degrés) -> quaternion, sans blocage ni saut aux limites.
+  function quatFromEuler(alpha, beta, gamma) {
+    const d = Math.PI / 360;
+    const cx = Math.cos(beta * d), sx = Math.sin(beta * d), cy = Math.cos(gamma * d), sy = Math.sin(gamma * d), cz = Math.cos(alpha * d), sz = Math.sin(alpha * d);
+    return [sx * cy * cz - cx * sy * sz, cx * sy * cz + sx * cy * sz, cx * cy * sz + sx * sy * cz, cx * cy * cz - sx * sy * sz];
+  }
+  const SWAP_YZ = [1, 0, 0, 0, 0, 1, 0, 1, 0];  // repère du ciel (haut = y) <-> repère terrestre (haut = z)
+  const FLIP_Z = [1, 0, 0, 0, 1, 0, 0, 0, -1];  // on regarde « à travers » l'écran
+
+  const tilt = { on: false, ready: false, target: [0, 0, 0, 1], cur: [0, 0, 0, 1], gBase: [0, 0, 0], g: [0, 0], mat: null };
 
   function onOrientation(e) {
     if (e.beta == null || e.gamma == null) return;
-    tilt.beta = e.beta; tilt.gamma = e.gamma;
-    if (!tilt.ready) { tilt.ready = true; tilt.fast = { b: e.beta, g: e.gamma }; tilt.slow = { b: e.beta, g: e.gamma }; }
+    tilt.target = quatFromEuler(e.alpha || 0, e.beta, e.gamma);
+    if (!tilt.ready) { tilt.cur = tilt.target.slice(); tilt.ready = true; tilt.first = true; }
   }
   async function enableTilt() {
     const DOE = window.DeviceOrientationEvent;
@@ -443,25 +468,36 @@
     return true;
   }
   function disableTilt() {
-    tilt.on = false; tilt.ready = false;
+    tilt.on = false; tilt.ready = false; tilt.mat = null; tilt.g = [0, 0];
     window.removeEventListener('deviceorientation', onOrientation);
   }
+
   function updateTilt(dt) {
-    let tg = [0, 0], tl = [0, 0];
+    let tg = [0, 0];
     if (tilt.on && tilt.ready) {
-      const kf = 1 - Math.exp(-dt * 0.35), ks = 1 - Math.exp(-dt * 0.05);
-      tilt.fast.b += (tilt.beta - tilt.fast.b) * kf; tilt.fast.g += (tilt.gamma - tilt.fast.g) * kf;
-      tilt.slow.b += (tilt.beta - tilt.slow.b) * ks; tilt.slow.g += (tilt.gamma - tilt.slow.g) * ks;
-      // Le colorant glisse dans le sens où tu penches le téléphone (portrait seulement).
-      const angle = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
-      const sign = angle === 0 ? 1 : (Math.abs(angle) === 180 ? -1 : 0);
-      tg = [clamp((tilt.gamma - tilt.fast.g) / 25, -1, 1) * sign, -clamp((tilt.beta - tilt.fast.b) / 25, -1, 1) * sign];
-      // Les étoiles bougent doucement, comme vues à travers une fenêtre.
-      tl = [-clamp((tilt.gamma - tilt.slow.g) / 40, -1, 1) * 0.3, clamp((tilt.beta - tilt.slow.b) / 40, -1, 1) * 0.3];
+      // Lissage de l'orientation : fluide, sans retard visible.
+      let t = tilt.target;
+      if (t[0] * tilt.cur[0] + t[1] * tilt.cur[1] + t[2] * tilt.cur[2] + t[3] * tilt.cur[3] < 0) t = t.map(v => -v);
+      const k = 1 - Math.exp(-dt * 18);
+      const q = tilt.cur.map((v, i) => v + (t[i] - v) * k), n = Math.hypot(...q);
+      tilt.cur = q.map(v => v / n);
+
+      const R = matFromQuat(tilt.cur);
+      const angle = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * Math.PI / 180;
+      const c = Math.cos(angle), s = Math.sin(angle);
+      const rotScreen = [c, s, 0, -s, c, 0, 0, 0, 1];
+      tilt.mat = transM(mulM(mulM(FLIP_Z, rotScreen), mulM(transM(R), SWAP_YZ)));  // prêt pour WebGL (colonne par colonne)
+
+      // Gravité ressentie par le colorant : elle suit les mouvements, puis se calme quand tu ne bouges plus.
+      const gdev = [-R[6], -R[7], -R[8]];
+      if (tilt.first) { tilt.gBase = gdev.slice(); tilt.first = false; }
+      const kb = 1 - Math.exp(-dt * 0.35);
+      tilt.gBase = tilt.gBase.map((v, i) => v + (gdev[i] - v) * kb);
+      const gx = (gdev[0] - tilt.gBase[0]) * 2.4, gy = (gdev[1] - tilt.gBase[1]) * 2.4;
+      tg = [clamp(gx * c + gy * s, -1, 1), clamp(-gx * s + gy * c, -1, 1)];
     }
     const k = 1 - Math.exp(-dt * 6);
     tilt.g[0] += (tg[0] - tilt.g[0]) * k; tilt.g[1] += (tg[1] - tilt.g[1]) * k;
-    tilt.look[0] += (tl[0] - tilt.look[0]) * k; tilt.look[1] += (tl[1] - tilt.look[1]) * k;
   }
 
   /* ===================== Doigts et souris ===================== */
@@ -526,6 +562,7 @@
         if (!ok) { showNote("L'inclinaison n'est pas disponible ou l'accès a été refusé."); return; }
       } else disableTilt();
       setSwitch('tilt', next);
+      showNote(next ? 'Bouge ton téléphone dans toutes les directions pour regarder le ciel.' : '');
       return;
     }
     settings[key] = next; setSwitch(key, next); save();
@@ -557,7 +594,7 @@
     const dt = Math.min(real, 1 / 60) || 1 / 60;
     last = now; clock += real; drift += real * 0.012;
     updateTilt(real);
-    view.yaw = drift + tilt.look[0]; view.pitch = tilt.look[1];
+    view.yaw = drift;
     step(dt, tilt.g);
     if (settings.glow) computeBloom();
     render(clock);
