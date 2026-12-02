@@ -11,346 +11,36 @@
 <meta name="apple-mobile-web-app-title" content="Fluide">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<style>
-  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  #hint { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 48px); text-align: center; color: rgba(255,255,255,.7); font: 500 16px -apple-system, system-ui, sans-serif; letter-spacing: .5px; pointer-events: none; transition: opacity 1.2s; }
-  #err { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 24px; text-align: center; color: #fff; font: 16px -apple-system, system-ui, sans-serif; }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="hint">Glisse ton doigt</div>
 <div id="err">Ton navigateur ne supporte pas WebGL 2.</div>
 
-<script>
-'use strict';
-(function () {
-  const canvas = document.getElementById('c');
-  const hint = document.getElementById('hint');
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false });
-  if (!gl) { document.getElementById('err').style.display = 'flex'; hint.style.display = 'none'; return; }
-  gl.getExtension('EXT_color_buffer_float');
-  gl.getExtension('EXT_color_buffer_half_float');
+<button id="menuBtn" type="button" aria-label="Réglages" aria-expanded="false" aria-controls="panel">
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+    <line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2" fill="#000"/>
+    <line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2.2" fill="#000"/>
+    <line x1="4" y1="17" x2="20" y2="17"/><circle cx="8" cy="17" r="2.2" fill="#000"/>
+  </svg>
+</button>
 
-  // ---- Réglages (baisse SIM_RES / DYE_RES si ça rame) ----
-  const CFG = {
-    SIM_RES: 128,
-    DYE_RES: 512,
-    MAX_DPR: 2,
-    PRESSURE_ITER: 20,
-    PRESSURE: 0.8,
-    VEL_DISSIPATION: 0.2,
-    DYE_DISSIPATION: 1.0,
-    CURL: 30,
-    SPLAT_RADIUS: 0.25,
-    SPLAT_FORCE: 6000
-  };
+<div id="panel" hidden>
+  <div class="row"><span>Étoiles</span><button class="switch" role="switch" aria-checked="true" data-key="stars" aria-label="Étoiles"></button></div>
+  <div class="row"><span>Lueur</span><button class="switch" role="switch" aria-checked="true" data-key="glow" aria-label="Lueur"></button></div>
+  <div class="row"><span>Inclinaison</span><button class="switch" role="switch" aria-checked="false" data-key="tilt" aria-label="Inclinaison"></button></div>
+  <div class="row"><span>Qualité</span>
+    <div class="seg" role="group" aria-label="Qualité">
+      <button type="button" data-q="low">Bas</button>
+      <button type="button" data-q="medium">Moyen</button>
+      <button type="button" data-q="high">Haut</button>
+    </div>
+  </div>
+  <button id="clear" type="button">Effacer</button>
+  <p id="note" hidden></p>
+</div>
 
-  // ---- Shaders ----
-  const VERT = `#version 300 es
-  out vec2 vUv;
-  void main() {
-    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
-    vUv = p;
-    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
-  }`;
-  const HEAD = `#version 300 es
-  precision highp float; precision highp sampler2D;
-  in vec2 vUv; out vec4 o;`;
-
-  const FRAG = {
-    clear: HEAD + `uniform sampler2D uTex; uniform float uValue;
-      void main() { o = uValue * texture(uTex, vUv); }`,
-
-    splat: HEAD + `uniform sampler2D uTarget; uniform float uAspect; uniform vec3 uColor; uniform vec2 uPoint; uniform float uRadius;
-      void main() {
-        vec2 p = vUv - uPoint; p.x *= uAspect;
-        vec3 splat = exp(-dot(p, p) / uRadius) * uColor;
-        o = vec4(texture(uTarget, vUv).xyz + splat, 1.0);
-      }`,
-
-    advect: HEAD + `uniform sampler2D uVelocity; uniform sampler2D uSource; uniform vec2 uTexel; uniform float uDt; uniform float uDiss;
-      void main() {
-        vec2 coord = vUv - uDt * texture(uVelocity, vUv).xy * uTexel;
-        o = texture(uSource, coord) / (1.0 + uDiss * uDt);
-      }`,
-
-    divergence: HEAD + `uniform sampler2D uVelocity; uniform vec2 uTexel;
-      void main() {
-        vec2 vL = vUv - vec2(uTexel.x, 0.0), vR = vUv + vec2(uTexel.x, 0.0);
-        vec2 vT = vUv + vec2(0.0, uTexel.y), vB = vUv - vec2(0.0, uTexel.y);
-        float L = texture(uVelocity, vL).x, R = texture(uVelocity, vR).x;
-        float T = texture(uVelocity, vT).y, B = texture(uVelocity, vB).y;
-        vec2 C = texture(uVelocity, vUv).xy;
-        if (vL.x < 0.0) L = -C.x;
-        if (vR.x > 1.0) R = -C.x;
-        if (vT.y > 1.0) T = -C.y;
-        if (vB.y < 0.0) B = -C.y;
-        o = vec4(0.5 * (R - L + T - B), 0.0, 0.0, 1.0);
-      }`,
-
-    curl: HEAD + `uniform sampler2D uVelocity; uniform vec2 uTexel;
-      void main() {
-        float L = texture(uVelocity, vUv - vec2(uTexel.x, 0.0)).y;
-        float R = texture(uVelocity, vUv + vec2(uTexel.x, 0.0)).y;
-        float T = texture(uVelocity, vUv + vec2(0.0, uTexel.y)).x;
-        float B = texture(uVelocity, vUv - vec2(0.0, uTexel.y)).x;
-        o = vec4(0.5 * (R - L - T + B), 0.0, 0.0, 1.0);
-      }`,
-
-    vorticity: HEAD + `uniform sampler2D uVelocity; uniform sampler2D uCurl; uniform vec2 uTexel; uniform float uCurlK; uniform float uDt;
-      void main() {
-        float L = texture(uCurl, vUv - vec2(uTexel.x, 0.0)).x;
-        float R = texture(uCurl, vUv + vec2(uTexel.x, 0.0)).x;
-        float T = texture(uCurl, vUv + vec2(0.0, uTexel.y)).x;
-        float B = texture(uCurl, vUv - vec2(0.0, uTexel.y)).x;
-        float C = texture(uCurl, vUv).x;
-        vec2 force = 0.5 * vec2(abs(T) - abs(B), abs(R) - abs(L));
-        force /= length(force) + 0.0001;
-        force *= uCurlK * C; force.y *= -1.0;
-        vec2 v = texture(uVelocity, vUv).xy + force * uDt;
-        o = vec4(clamp(v, -1000.0, 1000.0), 0.0, 1.0);
-      }`,
-
-    pressure: HEAD + `uniform sampler2D uPressure; uniform sampler2D uDivergence; uniform vec2 uTexel;
-      void main() {
-        float L = texture(uPressure, vUv - vec2(uTexel.x, 0.0)).x;
-        float R = texture(uPressure, vUv + vec2(uTexel.x, 0.0)).x;
-        float T = texture(uPressure, vUv + vec2(0.0, uTexel.y)).x;
-        float B = texture(uPressure, vUv - vec2(0.0, uTexel.y)).x;
-        float div = texture(uDivergence, vUv).x;
-        o = vec4((L + R + B + T - div) * 0.25, 0.0, 0.0, 1.0);
-      }`,
-
-    gradient: HEAD + `uniform sampler2D uPressure; uniform sampler2D uVelocity; uniform vec2 uTexel;
-      void main() {
-        float L = texture(uPressure, vUv - vec2(uTexel.x, 0.0)).x;
-        float R = texture(uPressure, vUv + vec2(uTexel.x, 0.0)).x;
-        float T = texture(uPressure, vUv + vec2(0.0, uTexel.y)).x;
-        float B = texture(uPressure, vUv - vec2(0.0, uTexel.y)).x;
-        vec2 v = texture(uVelocity, vUv).xy - vec2(R - L, T - B);
-        o = vec4(v, 0.0, 1.0);
-      }`,
-
-    display: HEAD + `uniform sampler2D uTex;
-      void main() {
-        vec3 c = max(texture(uTex, vUv).rgb, 0.0);
-        c = 1.0 - exp(-c * 1.6);
-        o = vec4(pow(c, vec3(0.9)), 1.0);
-      }`
-  };
-
-  // ---- Utilitaires WebGL ----
-  function compile(type, src) {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src); gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-    return s;
-  }
-  const vs = compile(gl.VERTEX_SHADER, VERT);
-  function makeProgram(fragSrc) {
-    const p = gl.createProgram();
-    gl.attachShader(p, vs); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fragSrc));
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-    const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
-    for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name; u[name] = gl.getUniformLocation(p, name); }
-    return { p, u };
-  }
-  const P = {};
-  for (const k in FRAG) P[k] = makeProgram(FRAG[k]);
-
-  gl.bindVertexArray(gl.createVertexArray());
-  function blit(target) {
-    if (target) { gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo); gl.viewport(0, 0, target.w, target.h); }
-    else { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); }
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-  }
-
-  function createFBO(w, h, filter) {
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
-    const fbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
-    return { tex, fbo, w, h, texel: [1 / w, 1 / h], bind(unit) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); return unit; } };
-  }
-  function createDouble(w, h, filter) {
-    let a = createFBO(w, h, filter), b = createFBO(w, h, filter);
-    return { get read() { return a; }, get write() { return b; }, swap() { const t = a; a = b; b = t; }, w, h, texel: a.texel };
-  }
-
-  function getRes(res) {
-    let aspect = gl.drawingBufferWidth / gl.drawingBufferHeight;
-    if (aspect < 1) aspect = 1 / aspect;
-    const min = Math.round(res), max = Math.round(res * aspect);
-    return gl.drawingBufferWidth > gl.drawingBufferHeight ? { w: max, h: min } : { w: min, h: max };
-  }
-
-  let velocity, dye, pressure, divergence, curl;
-  function initFBOs() {
-    const s = getRes(CFG.SIM_RES), d = getRes(CFG.DYE_RES);
-    velocity = createDouble(s.w, s.h, gl.LINEAR);
-    dye = createDouble(d.w, d.h, gl.LINEAR);
-    pressure = createDouble(s.w, s.h, gl.NEAREST);
-    divergence = createFBO(s.w, s.h, gl.NEAREST);
-    curl = createFBO(s.w, s.h, gl.NEAREST);
-  }
-
-  function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, CFG.MAX_DPR);
-    const w = Math.max(1, Math.floor(canvas.clientWidth * dpr)), h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
-    if (canvas.width === w && canvas.height === h && velocity) return;
-    canvas.width = w; canvas.height = h;
-    initFBOs();
-  }
-
-  function use(name) { gl.useProgram(P[name].p); return P[name].u; }
-
-  // ---- Simulation ----
-  function splat(x, y, dx, dy, color) {
-    let u = use('splat');
-    gl.uniform1i(u.uTarget, velocity.read.bind(0));
-    gl.uniform1f(u.uAspect, canvas.width / canvas.height);
-    gl.uniform2f(u.uPoint, x, y);
-    gl.uniform3f(u.uColor, dx, dy, 0);
-    gl.uniform1f(u.uRadius, radius());
-    blit(velocity.write); velocity.swap();
-    gl.uniform1i(u.uTarget, dye.read.bind(0));
-    gl.uniform3f(u.uColor, color[0], color[1], color[2]);
-    blit(dye.write); dye.swap();
-  }
-  function radius() {
-    let r = CFG.SPLAT_RADIUS / 100;
-    const a = canvas.width / canvas.height;
-    return a > 1 ? r * a : r;
-  }
-
-  function step(dt) {
-    gl.disable(gl.BLEND);
-    let u = use('curl');
-    gl.uniform2fv(u.uTexel, velocity.texel);
-    gl.uniform1i(u.uVelocity, velocity.read.bind(0)); blit(curl);
-
-    u = use('vorticity');
-    gl.uniform2fv(u.uTexel, velocity.texel);
-    gl.uniform1i(u.uVelocity, velocity.read.bind(0));
-    gl.uniform1i(u.uCurl, curl.bind(1));
-    gl.uniform1f(u.uCurlK, CFG.CURL); gl.uniform1f(u.uDt, dt);
-    blit(velocity.write); velocity.swap();
-
-    u = use('divergence');
-    gl.uniform2fv(u.uTexel, velocity.texel);
-    gl.uniform1i(u.uVelocity, velocity.read.bind(0)); blit(divergence);
-
-    u = use('clear');
-    gl.uniform1i(u.uTex, pressure.read.bind(0)); gl.uniform1f(u.uValue, CFG.PRESSURE);
-    blit(pressure.write); pressure.swap();
-
-    u = use('pressure');
-    gl.uniform2fv(u.uTexel, velocity.texel);
-    gl.uniform1i(u.uDivergence, divergence.bind(1));
-    for (let i = 0; i < CFG.PRESSURE_ITER; i++) {
-      gl.uniform1i(u.uPressure, pressure.read.bind(0));
-      blit(pressure.write); pressure.swap();
-    }
-
-    u = use('gradient');
-    gl.uniform2fv(u.uTexel, velocity.texel);
-    gl.uniform1i(u.uPressure, pressure.read.bind(0));
-    gl.uniform1i(u.uVelocity, velocity.read.bind(1));
-    blit(velocity.write); velocity.swap();
-
-    u = use('advect');
-    gl.uniform2fv(u.uTexel, velocity.texel);
-    gl.uniform1f(u.uDt, dt);
-    gl.uniform1i(u.uVelocity, velocity.read.bind(0));
-    gl.uniform1i(u.uSource, velocity.read.bind(0));
-    gl.uniform1f(u.uDiss, CFG.VEL_DISSIPATION);
-    blit(velocity.write); velocity.swap();
-
-    gl.uniform1i(u.uVelocity, velocity.read.bind(0));
-    gl.uniform1i(u.uSource, dye.read.bind(1));
-    gl.uniform1f(u.uDiss, CFG.DYE_DISSIPATION);
-    blit(dye.write); dye.swap();
-  }
-
-  function render() {
-    const u = use('display');
-    gl.uniform1i(u.uTex, dye.read.bind(0));
-    blit(null);
-  }
-
-  // ---- Couleurs ----
-  function hsv(h, s, v) {
-    const i = Math.floor(h * 6), f = h * 6 - i, p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
-    return [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][i % 6];
-  }
-  function randColor() { const c = hsv(Math.random(), 1, 1); return [c[0] * 0.15, c[1] * 0.15, c[2] * 0.15]; }
-
-  // ---- Doigts / souris ----
-  const pointers = new Map();
-  let hintHidden = false;
-  function hideHint() { if (!hintHidden) { hintHidden = true; hint.style.opacity = 0; } }
-
-  function posOf(e) {
-    const r = canvas.getBoundingClientRect();
-    return { x: (e.clientX - r.left) / r.width, y: 1 - (e.clientY - r.top) / r.height };
-  }
-  canvas.addEventListener('pointerdown', e => {
-    e.preventDefault(); canvas.setPointerCapture(e.pointerId); hideHint();
-    const p = posOf(e);
-    pointers.set(e.pointerId, { x: p.x, y: p.y, color: randColor() });
-    splat(p.x, p.y, 0, 0, pointers.get(e.pointerId).color.map(c => c * 3));
-  });
-  canvas.addEventListener('pointermove', e => {
-    const s = pointers.get(e.pointerId); if (!s) return;
-    e.preventDefault();
-    const p = posOf(e);
-    const a = canvas.width / canvas.height;
-    let dx = (p.x - s.x), dy = (p.y - s.y);
-    if (a < 1) dx *= a; else dy /= a;
-    s.x = p.x; s.y = p.y;
-    if (Math.abs(dx) + Math.abs(dy) > 0) {
-      if (Math.random() < 0.02) s.color = randColor();
-      splat(p.x, p.y, dx * CFG.SPLAT_FORCE, dy * CFG.SPLAT_FORCE, s.color);
-    }
-  });
-  const end = e => pointers.delete(e.pointerId);
-  canvas.addEventListener('pointerup', end);
-  canvas.addEventListener('pointercancel', end);
-  ['gesturestart', 'gesturechange', 'contextmenu'].forEach(ev => document.addEventListener(ev, e => e.preventDefault()));
-  document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
-
-  // ---- Boucle ----
-  window.addEventListener('resize', resize);
-  window.addEventListener('orientationchange', () => setTimeout(resize, 150));
-  resize();
-  for (let i = 0; i < 6; i++) {
-    const c = randColor().map(v => v * 8);
-    splat(Math.random(), Math.random(), (Math.random() - 0.5) * 1500, (Math.random() - 0.5) * 1500, c);
-  }
-  setTimeout(hideHint, 6000);
-
-  let last = performance.now();
-  function frame(now) {
-    const dt = Math.min((now - last) / 1000, 0.016666);
-    last = now;
-    step(dt || 0.016666);
-    render();
-    requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
-
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-})();
-</script>
+<script src="app.js"></script>
 </body>
 </html>
