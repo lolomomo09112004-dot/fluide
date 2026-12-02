@@ -134,3 +134,45 @@ body.home #hint { display: none !important; }
 .wbtns button { flex: 1; padding: 9px 6px; border: 0; border-radius: 12px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; color: #15210f; background: linear-gradient(135deg, #ffe45c, #8ee05a); }
 .wbtns button.alt { color: #fff; background: rgba(255, 255, 255, .14); }
 .wbtns button:disabled { opacity: .35; cursor: default; }
+
+/* ===== Habillage « premium » : sobre, émeraude, typographie système ===== */
+:root { --acc: #3ddc84; --glass: rgba(8, 12, 14, .6); --line: rgba(255, 255, 255, .1); }
+.switch[aria-checked="true"] { background: var(--acc); }
+.pill { height: 36px; padding: 0 14px; border-radius: 12px; gap: 10px; font-size: 14px; font-weight: 600; letter-spacing: .03em; background: rgba(6, 10, 12, .55); border: 1px solid rgba(255, 255, 255, .09); }
+.pill small { font-size: 10px; letter-spacing: .18em; font-weight: 600; color: rgba(255, 255, 255, .5); }
+.pill b { font-size: 17px; font-weight: 700; }
+#lives { gap: 5px; color: inherit; letter-spacing: 0; }
+#lives span { display: block; width: 20px; height: 5px; border-radius: 3px; background: var(--acc); box-shadow: 0 0 8px rgba(61, 220, 132, .65); }
+#lives .lost { background: rgba(255, 255, 255, .16); box-shadow: none; }
+#wavePill { font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: rgba(255, 255, 255, .75); }
+.pill.eff { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; border-width: 1px; background: rgba(6, 10, 12, .6); }
+#fire { background: radial-gradient(circle at 50% 38%, #14382a, #06110c 72%); border: 1.5px solid rgba(70, 255, 160, .6);
+  box-shadow: 0 0 0 6px rgba(61, 220, 132, .07), 0 0 30px rgba(61, 220, 132, .4), inset 0 0 20px rgba(61, 220, 132, .22); }
+@keyframes kick { 0% { box-shadow: 0 0 0 0 rgba(120, 255, 180, .8), 0 0 30px rgba(61, 220, 132, .4); } 100% { box-shadow: 0 0 0 24px rgba(120, 255, 180, 0), 0 0 30px rgba(61, 220, 132, .4); } }
+#toast { font-size: 13px; letter-spacing: .04em; border-radius: 12px; }
+#over { border-radius: 18px; background: rgba(6, 10, 12, .78); }
+#over h2 { font-size: 12px; letter-spacing: .26em; text-transform: uppercase; color: rgba(255, 255, 255, .6); font-weight: 600; }
+#over .big { color: #fff; font-size: 30px; font-weight: 700; letter-spacing: -.01em; }
+#over .seeds { color: var(--acc); }
+#again, .wbtns button { background: linear-gradient(135deg, #3ddc84, #1fa35a); color: #03140a; }
+#again { border-radius: 12px; letter-spacing: .08em; text-transform: uppercase; font-size: 13px; }
+#menuHome, #overArm { border-radius: 12px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+#overArm { color: var(--acc); border-color: rgba(61, 220, 132, .45); background: rgba(61, 220, 132, .08); }
+#home { background: radial-gradient(ellipse at 50% 48%, rgba(6, 28, 18, .45), rgba(2, 6, 5, .93) 78%); }
+#play { min-width: 210px; padding: 15px 44px; border-radius: 14px; font-size: 14px; font-weight: 700; letter-spacing: .28em; text-transform: uppercase; color: #eafff2;
+  background: rgba(61, 220, 132, .14); border: 1px solid rgba(61, 220, 132, .7); box-shadow: 0 0 28px rgba(61, 220, 132, .25), inset 0 0 18px rgba(61, 220, 132, .12); animation: none; }
+#play:active { background: rgba(61, 220, 132, .28); transform: scale(.98); }
+#armBtn { background: none; border: 0; padding: 6px 12px; font-size: 11px; letter-spacing: .24em; text-transform: uppercase; color: rgba(255, 255, 255, .7); }
+#homeBest { font-size: 11px; letter-spacing: .08em; color: rgba(255, 255, 255, .45); }
+#armory { background: radial-gradient(ellipse at 50% 0, #0c231a, #04080a 70%); }
+#armHead h2 { background: none; -webkit-text-fill-color: #fff; color: #fff; font-size: 13px; letter-spacing: .3em; text-transform: uppercase; font-weight: 600; }
+#armClose { border-radius: 10px; font-size: 13px; background: rgba(255, 255, 255, .07); }
+.seedsBox { border-radius: 10px; font-size: 14px; background: rgba(61, 220, 132, .1); border-color: rgba(61, 220, 132, .4); color: var(--acc); }
+.wcard { border-radius: 14px; background: rgba(255, 255, 255, .035); border: 1px solid rgba(255, 255, 255, .09); }
+.wcard.eq { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc) inset, 0 0 26px rgba(61, 220, 132, .15); }
+.wcard h3 { font-size: 15px; font-weight: 600; letter-spacing: .01em; }
+.wstats span { border-radius: 6px; background: rgba(255, 255, 255, .07); font-size: 11.5px; }
+.pips i { border-radius: 2px; }
+.pips i.on { background: var(--acc); }
+.wbtns button { border-radius: 10px; font-weight: 700; letter-spacing: .02em; }
+.wbtns button.alt { color: #fff; background: rgba(255, 255, 255, .1); }
