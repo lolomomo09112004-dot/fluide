@@ -1,6 +1,6 @@
 {
-  "name": "Fluide",
-  "short_name": "Fluide",
+  "name": "PodStrike",
+  "short_name": "PodStrike",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

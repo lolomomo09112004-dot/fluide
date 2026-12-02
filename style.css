@@ -92,3 +92,16 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
 #again { margin-top: 14px; width: 100%; padding: 13px; border: 0; border-radius: 14px; font: inherit; font-weight: 600; color: #fff; cursor: pointer;
   background: linear-gradient(#ff6a52, #e5322d); -webkit-tap-highlight-color: transparent; }
 #again:active { filter: brightness(.9); }
+
+#home { position: fixed; inset: 0; z-index: 3; background: radial-gradient(ellipse at 50% 45%, rgba(40, 18, 70, .55), rgba(6, 4, 16, .9) 75%); }
+#home[hidden], #home.off { display: none; }
+#homeArt { position: absolute; inset: 0; width: 100%; height: 100%; }
+#homeUi { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 18px); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+#play { pointer-events: auto; min-width: 190px; padding: 14px 34px; border: 0; border-radius: 999px; font: inherit; font-size: 20px; font-weight: 800; letter-spacing: .04em; color: #1a0d24; cursor: pointer;
+  background: linear-gradient(135deg, #ffe45c, #8ee05a 55%, #35d0b0); box-shadow: 0 0 0 4px rgba(255, 255, 255, .12), 0 10px 34px rgba(110, 230, 90, .45);
+  -webkit-tap-highlight-color: transparent; animation: pulse 2s ease-in-out infinite; }
+#play:active { transform: scale(.96); }
+@keyframes pulse { 50% { box-shadow: 0 0 0 9px rgba(255, 255, 255, .06), 0 10px 40px rgba(110, 230, 90, .7); } }
+#homeBest { margin: 0; color: rgba(255, 255, 255, .6); font-size: 13px; }
+#menuHome { margin-top: 8px; width: 100%; padding: 11px; border: 1px solid var(--line); border-radius: 14px; font: inherit; color: var(--text); background: transparent; cursor: pointer; }
+body.home #hint { display: none !important; }

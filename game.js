@@ -50,6 +50,13 @@
     src.buffer = buf; f.type = 'lowpass'; f.frequency.setValueAtTime(1400, t); f.frequency.exponentialRampToValueAtTime(120, t + 0.35);
     g.gain.value = 0.32 * power; src.connect(f).connect(g).connect(a.destination); src.start(t);
   }
+  function sfxPouf() {  // la feuille fait « pouf » en rigolant
+    const a = audio(); if (!a) return;
+    const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + 0.03;
+    o.type = 'square'; [0, 1, 2, 3].forEach(i => o.frequency.setValueAtTime(i % 2 ? 330 : 260, t + i * 0.07));
+    g.gain.setValueAtTime(0.07, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + 0.32);
+  }
   function sfxMoo() {  // le bœuf proteste
     const a = audio(); if (!a) return;
     const o = a.createOscillator(), lfo = a.createOscillator(), lg = a.createGain(), f = a.createBiquadFilter(), g = a.createGain(), t = a.currentTime + 0.05;
@@ -103,36 +110,73 @@
   }
 
   function drawCrosshair(c, cx, cy, r, t, lock, recoil, hit) {
-    const col = lock ? '#ff5a5a' : 'rgba(255,255,255,.88)', D = r / 60, k = 1 + recoil * 0.22;
+    const D = r / 60, k = 1 + recoil * 0.18, arcCol = lock ? '#ff6a5e' : 'rgba(255,255,255,.92)';
     c.save(); c.translate(cx, cy);
-    c.shadowColor = lock ? 'rgba(255,60,60,.9)' : 'rgba(120,200,255,.8)'; c.shadowBlur = 10 * D;
-    c.strokeStyle = col; c.fillStyle = col; c.lineCap = 'round';
-    // anneau extérieur en 4 arcs, qui tourne lentement (plus vite quand un bœuf est visé)
-    c.save(); c.rotate(t * (lock ? 1.6 : 0.25)); c.lineWidth = 2.2 * D;
-    for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(0, 0, r * k, i * Math.PI / 2 + 0.28, (i + 1) * Math.PI / 2 - 0.28); c.stroke(); }
-    c.restore();
-    // petits repères aux 4 points cardinaux
-    c.lineWidth = 2.4 * D;
+    c.shadowColor = lock ? 'rgba(255,60,50,.95)' : 'rgba(120,200,255,.75)'; c.shadowBlur = (lock ? 14 : 9) * D;
+    c.lineCap = 'butt';
+    // 4 gros arcs avec des ouvertures sur les axes
+    c.strokeStyle = arcCol; c.lineWidth = 5 * D; const gap = 0.3;
+    for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(0, 0, r * 0.78 * k, i * Math.PI / 2 + gap, (i + 1) * Math.PI / 2 - gap); c.stroke(); }
+    // 4 pointes rouges effilées qui traversent les ouvertures
+    c.fillStyle = lock ? '#ffffff' : '#ff3b30'; c.shadowColor = '#ff3b30';
+    const a = r * 0.3 * k, b = r * 1.3 * k, w = 3.6 * D;
     for (let i = 0; i < 4; i++) {
-      c.save(); c.rotate(i * Math.PI / 2);
-      c.beginPath(); c.moveTo(0, -r * 0.42 * k); c.lineTo(0, -r * 0.68 * k); c.stroke();
-      c.restore();
+      c.save(); c.rotate(i * Math.PI / 2); c.beginPath(); c.moveTo(0, -a);
+      c.quadraticCurveTo(w, -(a + b) / 2, 0, -b); c.quadraticCurveTo(-w, -(a + b) / 2, 0, -a); c.fill(); c.restore();
     }
-    // anneau intérieur fin + point central
-    c.lineWidth = 1.2 * D; c.globalAlpha = 0.6; c.beginPath(); c.arc(0, 0, r * 0.3 * k, 0, TAU); c.stroke(); c.globalAlpha = 1;
-    c.beginPath(); c.arc(0, 0, 2.6 * D, 0, TAU); c.fill();
+    // anneau intérieur fin rouge + point central
+    c.strokeStyle = '#ff3b30'; c.lineWidth = 2 * D; c.beginPath(); c.arc(0, 0, r * 0.42 * k, 0, TAU); c.stroke();
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(0, 0, 2.4 * D, 0, TAU); c.fill();
     if (lock) {  // crochets de verrouillage
-      c.lineWidth = 2.6 * D; const b = r * 1.28, l = r * 0.3;
+      c.strokeStyle = '#ff6a5e'; c.lineWidth = 2.6 * D; const q = r * 1.5, l = r * 0.3;
       [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => {
-        c.beginPath(); c.moveTo(sx * b, sy * (b - l)); c.lineTo(sx * b, sy * b); c.lineTo(sx * (b - l), sy * b); c.stroke();
+        c.beginPath(); c.moveTo(sx * q, sy * (q - l)); c.lineTo(sx * q, sy * q); c.lineTo(sx * (q - l), sy * q); c.stroke();
       });
     }
     if (hit > 0) {  // marqueur de touche
-      c.globalAlpha = hit; c.strokeStyle = '#ffdd55'; c.lineWidth = 3.4 * D; c.shadowColor = '#ffa600';
-      const a = r * (0.2 + (1 - hit) * 0.25), b = r * (0.45 + (1 - hit) * 0.25);
-      for (let i = 0; i < 4; i++) { c.save(); c.rotate(Math.PI / 4 + i * Math.PI / 2); c.beginPath(); c.moveTo(0, -a); c.lineTo(0, -b); c.stroke(); c.restore(); }
+      c.globalAlpha = hit; c.strokeStyle = '#ffdd55'; c.lineWidth = 3.4 * D; c.shadowColor = '#ffa600'; c.lineCap = 'round';
+      const h1 = r * (0.2 + (1 - hit) * 0.25), h2 = r * (0.45 + (1 - hit) * 0.25);
+      for (let i = 0; i < 4; i++) { c.save(); c.rotate(Math.PI / 4 + i * Math.PI / 2); c.beginPath(); c.moveTo(0, -h1); c.lineTo(0, -h2); c.stroke(); c.restore(); }
     }
     c.restore();
+  }
+
+  // Feuille de cannabis rigolote (dessin original), de face. Unité = environ 1 de hauteur.
+  function leaflet(c, len, w) {
+    c.beginPath(); c.moveTo(0, 0);
+    const n = 7;
+    for (let i = 1; i <= n; i++) { const t = i / n, x = w * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.9) * (i % 2 ? 1 : 0.78); c.lineTo(x, -len * t); }
+    for (let i = n; i >= 1; i--) { const t = i / n, x = w * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.9) * (i % 2 ? 1 : 0.78); c.lineTo(-x, -len * t); }
+    c.closePath();
+  }
+  function drawLeaf(c, t, mad) {
+    c.save(); c.translate(0, 0.12);
+    const wob = Math.sin(t * 2.2) * 0.04;
+    c.strokeStyle = '#2f7a35'; c.lineWidth = 0.05; c.lineCap = 'round';                       // tige
+    c.beginPath(); c.moveTo(0, 0.05); c.quadraticCurveTo(0.04, 0.22, 0.01, 0.36); c.stroke();
+    [[-95, .27, .07], [95, .27, .07], [-62, .42, .085], [62, .42, .085], [-30, .55, .095], [30, .55, .095], [0, .62, .1]].forEach(([deg, len, w], i) => {
+      c.save(); c.rotate(deg * RAD + wob * (i % 2 ? 1 : -1));
+      const g = c.createLinearGradient(0, 0, 0, -len); g.addColorStop(0, '#1f6b2c'); g.addColorStop(1, mad > 0.7 ? '#9ad34a' : '#6fd35a');
+      c.fillStyle = g; leaflet(c, len, w); c.fill();
+      c.strokeStyle = '#0f3d18'; c.lineWidth = 0.011; c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = 0.008; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -len * 0.88); c.stroke(); c.restore();
+    });
+    c.fillStyle = '#3f9e3d'; c.beginPath(); c.arc(0, 0, 0.13, 0, TAU); c.fill();              // centre de la face
+    [-1, 1].forEach(s => {                                                                      // yeux mi-clos
+      c.fillStyle = '#fffbe0'; c.beginPath(); c.ellipse(s * 0.075, -0.01, 0.052, 0.05, 0, 0, TAU); c.fill();
+      c.fillStyle = mad > 0.7 ? '#e11d2e' : '#c8321f'; c.beginPath(); c.arc(s * 0.07, 0.003, 0.024, 0, TAU); c.fill();
+      c.fillStyle = '#111'; c.beginPath(); c.arc(s * 0.07, 0.003, 0.011, 0, TAU); c.fill();
+      c.fillStyle = '#3f9e3d'; c.beginPath(); c.rect(s * 0.075 - 0.056, -0.065, 0.112, mad > 0.7 ? 0.03 : 0.052); c.fill();  // paupière
+      c.strokeStyle = '#143d18'; c.lineWidth = 0.011; c.beginPath(); c.moveTo(s * 0.075 - 0.054, mad > 0.7 ? -0.035 : -0.013); c.lineTo(s * 0.075 + 0.054, mad > 0.7 ? -0.035 : -0.013); c.stroke();
+    });
+    c.fillStyle = '#2a0c10'; c.beginPath();                                                     // bouche
+    if (mad > 0.7) { c.ellipse(0, 0.085, 0.06, 0.04 + Math.abs(Math.sin(t * 14)) * 0.015, 0, 0, TAU); }
+    else { c.moveTo(-0.07, 0.065); c.quadraticCurveTo(0, 0.14, 0.07, 0.065); c.quadraticCurveTo(0, 0.08, -0.07, 0.065); }
+    c.fill();
+    if (mad <= 0.7) { c.fillStyle = '#ff6f7d'; c.beginPath(); c.ellipse(0.02, 0.1, 0.022, 0.03, 0.2, 0, TAU); c.fill(); }   // langue
+    c.fillStyle = 'rgba(255,255,255,.55)';                                                      // petit nuage de fumée
+    for (let i = 0; i < 3; i++) { const k = (t * 0.7 + i / 3) % 1; c.globalAlpha = 0.55 * (1 - k); c.beginPath(); c.arc(0.1 + Math.sin(k * 6 + i) * 0.05, -0.55 - k * 0.3, 0.03 + k * 0.05, 0, TAU); c.fill(); }
+    c.globalAlpha = 1; c.restore();
   }
 
   /* ===================== Projection ===================== */
@@ -190,8 +234,72 @@
     el.overScore.textContent = G.score; el.overBest.textContent = store.best; el.over.hidden = false;
   }
 
-  swGame.addEventListener('click', () => (G.mode === 'off' ? start() : stop()));
+  /* ===================== Écran d'accueil PodStrike ===================== */
+
+  const home = $('home'), art = $('homeArt'), hc = art.getContext('2d'), playBtn = $('play');
+  let homeOn = true;
+  function drawHome(t) {
+    const dp = Math.min(window.devicePixelRatio || 1, 2), w = art.clientWidth, h = art.clientHeight;
+    if (art.width !== Math.round(w * dp) || art.height !== Math.round(h * dp)) { art.width = Math.round(w * dp); art.height = Math.round(h * dp); }
+    const c = hc; c.setTransform(dp, 0, 0, dp, 0, 0); c.clearRect(0, 0, w, h);
+    const u = Math.min(h * 0.72, w * 0.62), cx = w / 2, cy = h * 0.47;
+    // soleil couchant
+    const sg = c.createLinearGradient(0, cy - 0.3 * u, 0, cy + 0.3 * u); sg.addColorStop(0, '#ffe45c'); sg.addColorStop(0.55, '#ff9a3c'); sg.addColorStop(1, '#ff4f7a');
+    c.fillStyle = sg; c.beginPath(); c.arc(cx, cy + 0.02 * u, 0.3 * u, 0, TAU); c.fill();
+    // palmiers en silhouette
+    [-1, 1].forEach(sd => {
+      c.save(); c.translate(cx + sd * 0.45 * u, cy + 0.33 * u); c.scale(sd, 1);
+      c.strokeStyle = '#0c0818'; c.lineCap = 'round'; c.lineWidth = 0.022 * u;
+      c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(-0.03 * u, -0.2 * u, -0.07 * u, -0.38 * u); c.stroke();
+      c.translate(-0.07 * u, -0.38 * u); c.fillStyle = '#0c0818';
+      for (let i = 0; i < 7; i++) {
+        c.save(); c.rotate((-110 + i * 36) * RAD + Math.sin(t * 1.3 + i + sd) * 0.04);
+        c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(0.045 * u, -0.07 * u, 0.015 * u, -0.15 * u); c.quadraticCurveTo(-0.02 * u, -0.07 * u, 0, 0); c.fill(); c.restore();
+      }
+      c.restore();
+    });
+    // piscine : bord sable + eau
+    c.fillStyle = '#e9d29a'; c.beginPath(); c.ellipse(cx, cy + 0.34 * u, 0.46 * u, 0.1 * u, 0, 0, TAU); c.fill();
+    const wg = c.createLinearGradient(0, cy + 0.27 * u, 0, cy + 0.42 * u); wg.addColorStop(0, '#2fb7e8'); wg.addColorStop(1, '#1c6fb8');
+    c.fillStyle = wg; c.beginPath(); c.ellipse(cx, cy + 0.345 * u, 0.4 * u, 0.072 * u, 0, 0, TAU); c.fill();
+    // deux copains au bord de l'eau : la feuille et le bœuf (dessins originaux)
+    const mate = (x, draw, size, ph) => {
+      c.save(); c.translate(x, cy + 0.2 * u + Math.sin(t * 1.6 + ph) * 0.006 * u); c.scale(size, size); c.rotate(Math.sin(t * 1.1 + ph) * 0.05);
+      draw(c, t + ph, 0); c.restore();
+      c.fillStyle = 'rgba(255,255,255,.5)';                                           // petits nuages
+      for (let i = 0; i < 4; i++) { const k = (t * 0.45 + i / 4 + ph) % 1; c.globalAlpha = 0.5 * (1 - k); c.beginPath();
+        c.arc(x + Math.sin(k * 7 + i) * 0.04 * u, cy + 0.05 * u - k * 0.2 * u, (0.015 + k * 0.035) * u, 0, TAU); c.fill(); }
+      c.globalAlpha = 1;
+    };
+    mate(cx - 0.15 * u, drawLeaf, 0.3 * u, 0); mate(cx + 0.15 * u, drawOx, 0.24 * u, 1.7);
+    // titre qui coule
+    let fs = 0.21 * u; const title = 'PodStrike';
+    c.font = `900 ${fs}px "Arial Black", Impact, system-ui, sans-serif`;
+    const tw = c.measureText(title).width; if (tw > w * 0.92) { fs *= w * 0.92 / tw; c.font = `900 ${fs}px "Arial Black", Impact, system-ui, sans-serif`; }
+    const tw2 = c.measureText(title).width, x0 = cx - tw2 / 2, ty = cy - 0.3 * u, g = c.createLinearGradient(x0, 0, x0 + tw2, 0);
+    ['#ff6fa8', '#ffb347', '#fff06a', '#8ee05a', '#35d0b0', '#4aa3ff'].forEach((col, i, a) => g.addColorStop(i / (a.length - 1), col));
+    c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.lineWidth = fs * 0.16; c.strokeStyle = '#1a0d24'; c.strokeText(title, x0, ty);
+    c.fillStyle = g; c.fillText(title, x0, ty);
+    let px = x0;
+    for (let i = 0; i < title.length; i++) {   // gouttes
+      const cw = c.measureText(title[i]).width, dx = px + cw * 0.5, len = fs * (0.12 + 0.16 * ((i * 37) % 5) / 4) * (1 + 0.1 * Math.sin(t * 2 + i));
+      if (i % 2 === 0 || i === 3) { c.fillStyle = g; c.beginPath(); c.roundRect(dx - fs * 0.035, ty - fs * 0.02, fs * 0.07, len, fs * 0.035); c.fill();
+        c.beginPath(); c.arc(dx, ty + len, fs * 0.045, 0, TAU); c.fill(); }
+      px += cw;
+    }
+  }
+  function homeLoop(ms) { if (!homeOn) return; drawHome(ms / 1000); requestAnimationFrame(homeLoop); }
+  function showHome() {
+    homeOn = true; document.body.classList.add('home'); home.classList.remove('off'); $('homeBest').textContent = store.best ? `Meilleur score : ${store.best}` : '';
+    requestAnimationFrame(homeLoop);
+  }
+  function hideHome() { homeOn = false; document.body.classList.remove('home'); home.classList.add('off'); }
+  playBtn.addEventListener('click', () => { hideHome(); start(); });
+  showHome();
+
+  swGame.addEventListener('click', () => { if (G.mode === 'off') { hideHome(); start(); } else { stop(); showHome(); } });
   el.again.addEventListener('click', () => start());
+  $('menuHome') && $('menuHome').addEventListener('click', () => { stop(); showHome(); });
   swSound.addEventListener('click', () => {
     store.sound = swSound.getAttribute('aria-checked') !== 'true'; swSound.setAttribute('aria-checked', String(store.sound)); persist();
     if (store.sound) audio();
@@ -203,7 +311,7 @@
     for (let tries = 0; tries < 30; tries++) {
       const yo = rand(-ARENA.yaw + 6, ARENA.yaw - 6), eo = rand(ARENA.elMin + 4, ARENA.elMax - 4);
       if (G.ox.every(o => Math.hypot(o.yo - yo, (o.eo - eo) * 1.6) > 17)) {
-        G.ox.push({ yo, eo, ph: rand(0, 6.3), sp: rand(0.25, 0.5), age: 0, grow: 0, dur: Math.max(3.4, 7 - G.kills * 0.09), pop: 0, dead: false, sx: 0, sy: 0, size: 1, vis: false });
+        G.ox.push({ type: 'leaf', yo, eo, ph: rand(0, 6.3), sp: rand(0.25, 0.5), age: 0, grow: 0, dur: Math.max(3.4, 7 - G.kills * 0.09), pop: 0, dead: false, sx: 0, sy: 0, size: 1, vis: false });
         return;
       }
     }
@@ -251,9 +359,9 @@
       G.kills++; G.score += 100 + bonus; renderScore(true);
       G.rings.push({ x: ox.sx, y: ox.sy, r1: ox.size * 0.9, t: 0, dur: 0.5, c: '255,200,90' });
       G.rings.push({ x: ox.sx, y: ox.sy, r1: ox.size * 0.55, t: 0, dur: 0.35, c: '255,255,255' });
-      burst(ox.sx, ox.sy, 34, ['#ffd166', '#ff8a3d', '#fff3c4', '#8a4b1f', '#ff5a3d'], 420);
+      burst(ox.sx, ox.sy, 34, ox.type === 'leaf' ? ['#7be05a', '#c8ff9a', '#2f9e3d', '#e8ffd0', '#ffe27a'] : ['#ffd166', '#ff8a3d', '#fff3c4', '#8a4b1f', '#ff5a3d'], 420);
       G.texts.push({ x: ox.sx, y: ox.sy - ox.size * 0.4, t: 0, s: `+${100 + bonus}` });
-      G.hit = 1; G.shake = 0.9; sfxBoom(); sfxMoo();
+      G.hit = 1; G.shake = 0.9; sfxBoom(); if (ox.type === 'leaf') sfxPouf(); else sfxMoo();
     } else {
       G.rings.push({ x: shot.x1, y: shot.y1, r1: 34 * D, t: 0, dur: 0.3, c: '120,210,255' });
       burst(shot.x1, shot.y1, 8, ['#aee6ff', '#ffffff'], 200);
@@ -282,7 +390,7 @@
       if (sky.tiltReady() || !sky.tiltOn() || G.waited > 1.3) {
         const f = [view[2], view[5], view[8]];
         G.yaw0 = Math.atan2(f[0], f[2]) / RAD; G.el0 = Math.asin(clamp(f[1], -1, 1)) / RAD;
-        G.needCenter = false; G.readyT = 0; say('Regarde devant toi : les bœufs arrivent !', 2400);
+        G.needCenter = false; G.readyT = 0; say('Regarde devant toi : ça arrive !', 2400);
       }
       return;
     }
@@ -323,8 +431,8 @@
       if (Math.hypot(o.sx - cx, o.sy - cy) < Math.max(o.size * 0.4, 30 * D)) G.lock = true;
       ctx.save(); ctx.translate(o.sx, o.sy); ctx.globalAlpha = Math.min(1, o.pop * 1.5);
       // halo rouge qui grossit quand le bœuf s'approche
-      if (o.grow > 0.5) { const g = ctx.createRadialGradient(0, 0, 0, 0, 0, o.size * 0.9); g.addColorStop(0, `rgba(255,50,40,${(o.grow - 0.5) * 0.45})`); g.addColorStop(1, 'rgba(255,50,40,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, o.size * 0.9, 0, TAU); ctx.fill(); }
-      ctx.scale(o.size, o.size); ctx.rotate(Math.sin(clock * 1.4 + o.ph) * 0.07); drawOx(ctx, clock + o.ph, o.grow);
+      if (o.grow > 0.5) { const g = ctx.createRadialGradient(0, 0, 0, 0, 0, o.size * 0.9); g.addColorStop(0, o.type === 'leaf' ? `rgba(120,255,80,${(o.grow - 0.5) * 0.4})` : `rgba(255,50,40,${(o.grow - 0.5) * 0.45})`); g.addColorStop(1, 'rgba(255,50,40,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, o.size * 0.9, 0, TAU); ctx.fill(); }
+      ctx.scale(o.size, o.size); ctx.rotate(Math.sin(clock * 1.4 + o.ph) * 0.07); (o.type === 'leaf' ? drawLeaf : drawOx)(ctx, clock + o.ph, o.grow);
       ctx.restore();
       if (G.mode === 'play' && o.grow >= 1) {   // le bœuf est arrivé : une vie en moins
         o.dead = true; G.lives--; G.red = 1; G.shake = 1.2; renderLives(); sfxBoom(1);
